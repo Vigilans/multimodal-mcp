@@ -5,7 +5,8 @@
 #   models    globs over model IDs, matched on any endpoint, ignoring case, anything up to the last "/", and a date suffix
 #   notes     for each task, the sections of the files to read by title or line, where reading stops, how their terms
 #             map to the tool parameters, and adaptations within a section; parameter facts belong in api-notes.toml
-#   files     the upstream files; a family without files has only its notes
+#   files     the family's upstream files
+#   include   optional list of families whose notes and files are appended in order; each family's files use its own cache directory
 # Each file:
 #   name      the local file name
 #   kind      pe (rules or templates written for an agent or prompt rewriter) or guide (explanations and examples

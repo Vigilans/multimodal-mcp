@@ -119,6 +119,26 @@ async def test_a_notes_only_family_gives_notes_without_references(guide, downloa
 
 
 @pytest.mark.anyio
+async def test_included_family_appends_notes_and_reuses_its_cache_directory(guide, downloads, monkeypatch, tmp_path):
+    shared = {"category": "image", "models": [], "notes": "Read shared.md.\n",
+              "files": [{"name": "shared.md", "kind": "guide", "url": "https://example.invalid/shared.md"}]}
+    monkeypatch.setitem(guides_module.PROMPT_GUIDES, "shared-image", shared)
+    monkeypatch.setitem(guides_module.PROMPT_GUIDES, "minimax-image",
+                        guides_module.PROMPT_GUIDES["minimax-image"] | {"include": ["shared-image"]})
+    monkeypatch.setitem(guides_module.PROMPT_GUIDES, "qwen-image",
+                        guides_module.PROMPT_GUIDES["qwen-image"] | {"include": ["shared-image"]})
+
+    first = (await guide(model="image-01"))["prompt_guide"]
+    second = (await guide(model="Qwen/Qwen-Image-2.1"))["prompt_guide"]
+    shared_path = tmp_path / "cache" / "references" / "shared-image" / "shared.md"
+
+    assert first["family"] == "minimax-image" and first["notes"].endswith("\nRead shared.md.\n")
+    assert first["references"] == [{"path": str(shared_path), "kind": "guide", "status": "downloaded"}]
+    assert second["references"][-1] == {"path": str(shared_path), "kind": "guide", "status": "present"}
+    assert [name for name, _ in downloads["calls"]].count("shared.md") == 1
+
+
+@pytest.mark.anyio
 @pytest.mark.parametrize("endpoint, category, model, capabilities, key, rule", [
     ("openai", "image", "Qwen/Qwen-Image-2.1", ["generate", "edit", "reference"], "image", "negative_prompt"),
     ("openai", "asr", "MOSS-Transcribe-Diarize", ["text", "segment", "speaker"], "transcribe_audio_with_timestamps", "[S01]"),

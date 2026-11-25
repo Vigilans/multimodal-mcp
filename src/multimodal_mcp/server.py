@@ -244,7 +244,7 @@ def build(config: Config) -> FastMCP:
         what the files say about parameters, tools and output. Each file comes with its path and status; missing files
         are downloaded first. An existing file is reused for either lang, and update downloads it again in lang,
         keeping the existing file with an error when the download fails. A notes-only family returns family and notes;
-        references is present when the family lists files. A model without a family has no prompt_guide.
+        references is present when the guide has files. A model without a family has no prompt_guide.
 
         To read the sections the notes name, first search each file once with search_files or grep -n for its
         heading lines, such as "^#", and for any text anchors the notes name; this gives the line where each section
@@ -260,12 +260,16 @@ def build(config: Config) -> FastMCP:
             result["api_notes"] = model_notes(category, item)
         family = guides.family(category, item.model)
         if prompt_guide and family:
-            guide = guides.PROMPT_GUIDES[family]
-            result["prompt_guide"] = {"family": family, "notes": guide["notes"]}
-            if guide.get("files"):
-                result["prompt_guide"]["references"] = await guides.fetch(
-                    guide["files"], CACHE_DIR / "references" / family, lang, update
-                )
+            notes = []
+            references = []
+            for name in (family, *guides.PROMPT_GUIDES[family].get("include", ())):
+                guide = guides.PROMPT_GUIDES[name]
+                notes.append(guide["notes"])
+                if guide.get("files"):
+                    references.extend(await guides.fetch(guide["files"], CACHE_DIR / "references" / name, lang, update))
+            result["prompt_guide"] = {"family": family, "notes": "\n".join(n.strip() for n in notes) + "\n"}
+            if references:
+                result["prompt_guide"]["references"] = references
         return result
 
     def save_images(outputs: list[tuple[bytes, str]], name: str, output_path: str | None) -> dict:
