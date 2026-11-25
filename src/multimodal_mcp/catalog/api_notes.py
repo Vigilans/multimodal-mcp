@@ -9,7 +9,7 @@ from . import matching_names, notes_name
 API_NOTES = tomllib.loads((Path(__file__).parent / "api-notes.toml").read_text(encoding="utf-8"))
 
 
-def model_entry(endpoint: str, model: str) -> dict:
+def _entry(endpoint: str, model: str) -> dict:
     """The model's entry under the endpoint, the first whose name or an alias matches it as a glob; empty when it has
     none."""
     matching = matching_names(model)
@@ -27,8 +27,21 @@ def model_entry(endpoint: str, model: str) -> dict:
     )
 
 
-def rules(endpoint: str, model: str, category: str, tool: str) -> list[str]:
-    """The API notes for a tool on this model: the endpoint's, then the model's, each by category, then by tool."""
-    table = API_NOTES.get(endpoint, {})
-    entry = model_entry(endpoint, model)
-    return [rule for scope in (table, entry) for key in (category, tool) for rule in scope.get(key, [])]
+def model_dialect(endpoint: str, model: str, category: str) -> str:
+    if endpoint == "openai" and _entry("vllm/openai", model):
+        return "vllm/openai"
+    return endpoint
+
+
+def scopes(endpoint: str, model: str, category: str) -> tuple[dict, ...]:
+    """Applicable API notes from protocol to dialect to model. The model entry supplies default capabilities."""
+    dialect = model_dialect(endpoint, model, category)
+    protocol = dialect.removeprefix("vllm/")
+    entry = _entry(dialect, model)
+    if dialect == protocol:
+        return API_NOTES[protocol], entry
+    if not entry and endpoint == dialect:
+        capabilities = _entry(protocol, model).get("capabilities")
+        if capabilities is not None:
+            entry = {"capabilities": capabilities}
+    return API_NOTES[protocol], API_NOTES[dialect], entry

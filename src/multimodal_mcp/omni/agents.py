@@ -44,7 +44,7 @@ from pydantic_ai_harness.subagents import (
 )
 
 from ..config import Model, Provider
-from ..endpoints import api_root, ffmpeg_path
+from ..endpoints import api_root, ffmpeg_path, vllm
 from .media import AudioFiles
 from .workspace import GitBashWorkspace
 
@@ -175,7 +175,10 @@ class OmniAgents:
             "supports_image_input": "image" in model.capabilities,
             "supports_audio_file_input": "audio" in model.capabilities,
         }
-        provider = OpenAIProvider(base_url=api_root("openai", provider.url("openai")), api_key=provider.key())
+        root = api_root(model.endpoint, provider.url(model.endpoint))
+        if root is None and model.endpoint == "vllm/openai":
+            root = vllm.BASE_URL
+        provider = OpenAIProvider(base_url=root, api_key=provider.key())
         return Agent(
             OpenAIChatModel(model.model, provider=provider, profile=profile),
             name="omni",

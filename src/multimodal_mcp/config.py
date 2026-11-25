@@ -6,10 +6,10 @@ from typing import Literal
 
 from pydantic import BaseModel, model_validator
 
-from .catalog.api_notes import model_entry
+from .catalog.api_notes import scopes
 
 Category = Literal["image", "asr", "ocr", "tts", "video", "omni"]
-Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek"]
+Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek", "vllm/openai"]
 
 CAPABILITIES: dict[str, set[str]] = {
     "image": {"generate", "edit", "reference", "mask"},
@@ -96,10 +96,10 @@ class Config(BaseModel):
                         f"models.{category}[{index}].endpoint: name one of provider {model.provider!r}'s endpoints: "
                         f"{', '.join(provider.endpoints)}"
                     )
-                if category == "omni" and model.endpoint != "openai":
-                    raise ValueError(f"models.omni[{index}].endpoint: omni models need an openai endpoint")
+                if category == "omni" and model.endpoint not in {"openai", "vllm/openai"}:
+                    raise ValueError(f"models.omni[{index}].endpoint: omni models need an openai or vllm/openai endpoint")
                 if model.capabilities is None:
-                    model.capabilities = model_entry(model.endpoint, model.model).get("capabilities")
+                    model.capabilities = scopes(model.endpoint, model.model, category)[-1].get("capabilities")
                     if model.capabilities is None:
                         raise ValueError(
                             f"models.{category}[{index}]: the API notes give no {model.endpoint} capabilities for "

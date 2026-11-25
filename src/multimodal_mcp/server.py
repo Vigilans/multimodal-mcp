@@ -179,11 +179,9 @@ def build(config: Config) -> FastMCP:
 
     def model_notes(category: str, model: Any) -> dict[str, list[str]]:
         """The model's API notes under their keys: its category, then each tool it serves."""
-        endpoint = model.endpoint
+        scopes = notes.scopes(model.endpoint, model.model, category)
         served = [tool for tool, bases in tools[category].items() if bases is None or bases & set(model.capabilities)]
-        keys = {category: notes.rules(endpoint, model.model, category, "")}
-        keys |= {tool: notes.rules(endpoint, model.model, "", tool) for tool in served}
-        return {key: rules for key, rules in keys.items() if rules}
+        return {key: rules for key in (category, *served) if (rules := [r for scope in scopes for r in scope.get(key, [])])}
 
     def listing(category: str, name: str, model: Any) -> dict:
         return {

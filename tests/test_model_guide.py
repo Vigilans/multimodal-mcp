@@ -116,3 +116,26 @@ async def test_a_notes_only_family_gives_notes_without_references(guide, downloa
     assert result["prompt_guide"]["notes"]
     assert "references" not in result["prompt_guide"]
     assert downloads["calls"] == []
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("endpoint, category, model, capabilities, key, rule", [
+    ("openai", "image", "Qwen/Qwen-Image-2.1", ["generate", "edit", "reference"], "image", "negative_prompt"),
+    ("openai", "asr", "MOSS-Transcribe-Diarize", ["text", "segment", "speaker"], "transcribe_audio_with_timestamps", "[S01]"),
+    ("openai", "tts", "IndexTTS-2.5", ["voice", "reference"], "generate_speech", "reference_audio"),
+    ("openai", "video", "MiniMaxAI/MiniMax-H3", ["text", "frames", "reference"], "generate_video", "extra_params"),
+])
+async def test_self_hosted_guides_match_on_shared_and_explicit_endpoints(endpoint, category, model, capabilities, key, rule):
+    config = Config.model_validate({
+        "providers": {name: {"endpoint": route, "api_key": "fixture"} for name, route in [("gateway", endpoint), ("local", f"vllm/{endpoint}")]},
+        "models": {category: [{"provider": name, "model": model} for name in ("gateway", "local")]},
+    })
+    async with Client(server_module.build(config)) as client:
+        async def guide(provider):
+            result = await client.call_tool("get_model_guide", {"model": f"{provider}/{model}", "lang": "en", "prompt_guide": False})
+            return result.structured_content
+
+        gateway, local = await guide("gateway"), await guide("local")
+        assert gateway["capabilities"] == local["capabilities"] == capabilities
+        assert gateway["api_notes"] == local["api_notes"]
+        assert rule in " ".join(local["api_notes"][key])

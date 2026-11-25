@@ -16,7 +16,10 @@ import httpx
 # Canonical names for MIME types that mimetypes reports under legacy aliases.
 MIME_ALIASES = {"audio/x-wav": "audio/wav"}
 # The path of each endpoint's official API root, which a base URL without a path takes.
-ROOT_PATHS = {"openai": "/v1", "gemini": "/v1beta", "ark": "/api/v3", "minimax": "", "deepseek": ""}
+ROOT_PATHS = {
+    "openai": "/v1", "gemini": "/v1beta", "ark": "/api/v3", "minimax": "", "deepseek": "",
+    "vllm/openai": "/v1",
+}
 
 
 def api_root(endpoint: str, base_url: str | None) -> str | None:
@@ -26,11 +29,17 @@ def api_root(endpoint: str, base_url: str | None) -> str | None:
     return base_url
 
 
-def connect(endpoint: str, base_url: str | None, api_key: str) -> Any:
-    from . import ark, deepseek, gemini, minimax, openai
+def endpoint_class(endpoint: str) -> type:
+    from . import ark, deepseek, gemini, minimax, openai, vllm
 
-    modules = {"openai": openai, "minimax": minimax, "ark": ark, "gemini": gemini, "deepseek": deepseek}
-    return modules[endpoint].Endpoint(api_root(endpoint, base_url), api_key)
+    return {
+        "openai": openai.Endpoint, "minimax": minimax.Endpoint, "ark": ark.Endpoint,
+        "gemini": gemini.Endpoint, "deepseek": deepseek.Endpoint, "vllm/openai": vllm.OpenAIEndpoint,
+    }[endpoint]
+
+
+def connect(endpoint: str, base_url: str | None, api_key: str) -> Any:
+    return endpoint_class(endpoint)(api_root(endpoint, base_url), api_key)
 
 
 def given(**kwargs: Any) -> dict[str, Any]:

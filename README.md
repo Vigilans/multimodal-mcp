@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Vigilans/multimodal-mcp)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Vigilans/multimodal-mcp/ci.yml?branch=main&label=CI)](https://github.com/Vigilans/multimodal-mcp/actions/workflows/ci.yml)
 
-One MCP server for media generation and media understanding across OpenAI-compatible gateways (`vLLM`, `vLLM-Omni` and hosted routers), Gemini, MiniMax, Volcengine Ark and DeepSeek. It covers reference-guided and masked image generation and editing (`image`), text, frame and multimodal-reference video generation (`video`), speech synthesis, zero-shot voice cloning, voice design and timed speech (`tts`), timed and speaker-labeled speech recognition (`asr`), text and layout recognition in documents and images (`ocr`), and background multimodal sub-agents (`omni`).
+One MCP server for media generation and media understanding across OpenAI, Gemini, MiniMax, Volcengine Ark, DeepSeek, self-hosted `vLLM` and `vLLM-Omni` deployments, and multi-provider gateways. It covers reference-guided and masked image generation and editing (`image`), text, frame and multimodal-reference video generation (`video`), speech synthesis, zero-shot voice cloning, voice design and timed speech (`tts`), timed and speaker-labeled speech recognition (`asr`), text and layout recognition in documents and images (`ocr`), and background multimodal sub-agents (`omni`).
 
 - **Capability-gated tools and model selection**: Declare providers, models and capabilities in TOML; the server registers only tools backed by a configured model, scopes each tool's `model` enum to capable models, and validates call-specific requirements (references, masks, first and last frames, reference video and audio, voice samples, timestamps, speakers, hotwords) before sending a request.
 - **Model-specific prompt and API guides**: `get_model_guide` pairs endpoint and model parameter rules with per-family official vendor prompt guides fetched from upstream on demand and indexed to the exact sections for the task; with the companion [multimodal](skills/multimodal/SKILL.md) skill, agents check guides before drafting prompts, inspect generated images, video frames, transcripts and OCR pages afterward, and make at most one targeted repair call.
@@ -112,7 +112,7 @@ provider = "gateway"
 endpoint = "minimax"
 model = "asr-1.0"
 
-[[models.omni]]               # omni models use an openai endpoint
+[[models.omni]]               # omni models use openai or vllm/openai
 provider = "gemini"
 model = "gemini-3.8-flash"
 capabilities = ["image", "audio"]
@@ -210,21 +210,22 @@ Omni agents run in the background on [Pydantic AI](https://ai.pydantic.dev/) (`p
 
 ## Endpoints
 
-An endpoint is an API protocol the server speaks, such as OpenAI's or Ark's. Each endpoint sends requests to a `base_url`, the API root that the paths in the table below are appended to; without one, it uses the endpoint's official API.
+An endpoint is an API protocol the server speaks, such as OpenAI's or Ark's. Each endpoint sends requests to a `base_url`, the API root that the paths in the table below are appended to. Without one, it uses the default API root in the table.
 
 A provider's `endpoint` applies to all its models, and a model can name a different one with its own `endpoint`, so one gateway can serve several endpoints under one `base_url`. A gateway whose endpoints sit under different API roots sets `endpoints` instead of `endpoint` and `base_url`: each key is an endpoint, each value is that endpoint's `base_url`, and every model on the gateway names its `endpoint`.
 
-A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. A `base_url` with a path is used as given.
+A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai` and `vllm/openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. A `base_url` with a path is used as given.
 
 | Endpoint | Default `base_url` | Image | Video | TTS | ASR | OCR |
 |---|---|---|---|---|---|---|
-| `openai` | `https://api.openai.com/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart, as served by vLLM-Omni | `/audio/speech` | `/audio/transcriptions` | |
+| `openai` | `https://api.openai.com/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | |
 | `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` | `/interactions`, background | `/interactions`, `/voices` | `/interactions` | |
 | `minimax` | `https://api.minimaxi.com` | `/v1/image_generation` (references are portrait subjects) | `/v2/video_generation` | `/v1/t2a_v2`, `/v1/voice_design` | `/v1/speech_to_text` | |
 | `ark` | `https://ark.cn-beijing.volces.com/api/v3` for image and video, `https://openspeech.bytedance.com/api/v3` for speech | `/images/generations` | `/contents/generations/tasks` | `/tts/unidirectional` | `/sauc/bigmodel_nostream` WebSocket | |
 | `deepseek` | `https://api.deepseek.com` | | | `/v1/tools/tts` | `/v1/tools/asr` | `/v1/tools/ocr` |
+| `vllm/openai` | `http://localhost:8000/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | |
 
-Omni models use the `openai` endpoint's chat completions. `ark` and `deepseek` ASR decode audio with `ffmpeg` from `PATH`, downloaded once with `static-ffmpeg` when `PATH` lacks it, the same copy omni agents use.
+Omni models use chat completions on `openai` or `vllm/openai`. `ark` and `deepseek` ASR decode audio with `ffmpeg` from `PATH`, downloaded once with `static-ffmpeg` when `PATH` lacks it, the same copy omni agents use.
 
 - **Volcengine Ark**: An `ark` `base_url` replaces both default roots (media and speech), so a provider with separate image/video and speech roots needs one provider entry per root. Include any plan prefix, such as `.../api/plan/v3` for Agent Plan images and video and `.../api/v3/plan` for Agent Plan speech. Ark speech models select their service with `X-Api-Resource-Id`: `doubao-seed-tts-2.0` and `doubao-seed-asr-2.0` map to `seed-tts-2.0` and `volc.seedasr.sauc.duration`; any other model name is sent as the resource ID.
 - **DeepSeek**: DeepSeek's speech and OCR requests name no model; configure them as `deepseek-tts`, `deepseek-asr` and `deepseek-ocr`, which take their capabilities from the API notes.

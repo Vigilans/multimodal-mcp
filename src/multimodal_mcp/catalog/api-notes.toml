@@ -10,6 +10,8 @@
 # lists its own.
 # A configured model takes the first entry whose <name> or an alias matches it as a glob, ignoring case and anything
 # up to the last "/", with or without a trailing date version (-YYMMDD or -YYYY-MM-DD).
+# Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Each vLLM table inherits the base
+# protocol's tool notes.
 # Notes are keyed by a tool, or by a category when shared across that category's tools. Each note's comment, and the
 # comment on capabilities, gives its source: a doc URL and section, source code at a pinned version, or the observed error.
 
@@ -280,14 +282,16 @@ capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §I
 
 # Self-hosted models served by vLLM or vLLM-Omni.
 
-[openai.models."Qwen/Qwen-Image-2.1"]
+["vllm/openai"]
+
+["vllm/openai".models."Qwen/Qwen-Image-2.1"]
 capabilities = ["generate", "edit", "reference"]  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/images.py; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/api_server.py /v1/images/edits takes a list of images; src/multimodal_mcp/endpoints/openai.py OpenAI.generate_image sends references and edit images alike to images.edit
 image = [
   "size is WIDTHxHEIGHT.",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/images.py §validate_size
   "options takes negative_prompt, seed, num_inference_steps (1-200), guidance_scale (0-20) and true_cfg_scale (0-20).",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/images.py §ImageGenerationRequest
 ]
 
-[openai.models."OpenMOSS-Team/MOSS-Transcribe-Diarize"]
+["vllm/openai".models."OpenMOSS-Team/MOSS-Transcribe-Diarize"]
 capabilities = ["text", "segment", "speaker"]  # https://github.com/vllm-project/vllm/blob/7853700d4cdc2b84c728c840114ed42cda7454a7/vllm/model_executor/models/moss_transcribe_diarize.py §parse_verbose_transcript, §parse_diarized_transcript
 asr = [
   "prompt is the transcription instruction and replaces the default one, which asks for [start][S01]text[end] segments; hotwords is unsupported.",  # https://github.com/vllm-project/vllm/blob/7853700d4cdc2b84c728c840114ed42cda7454a7/vllm/model_executor/models/moss_transcribe_diarize.py §DEFAULT_MOSS_TRANSCRIBE_DIARIZE_PROMPT, §get_generation_prompt: only request_prompt reaches the model
@@ -300,7 +304,7 @@ transcribe_audio_with_timestamps = [
   "Without speakers=true, segment text keeps its [S01] speaker prefix.",  # https://github.com/vllm-project/vllm/blob/7853700d4cdc2b84c728c840114ed42cda7454a7/vllm/model_executor/models/moss_transcribe_diarize.py §parse_verbose_transcript
 ]
 
-[openai.models."IndexTeam/IndexTTS-2"]
+["vllm/openai".models."IndexTeam/IndexTTS-2"]
 capabilities = ["voice", "reference"]  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/tts_adapters/indextts2.py: ref_audio, or a voice in uploaded_speakers; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/api_server.py POST/GET /v1/audio/voices
 generate_speech = [
   "Pass reference_audio to clone a voice from a local audio file, or pass voice only when the user names a speaker already uploaded to the server (there are no built-in preset voice names).",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/tts_adapters/indextts2.py; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/api_server.py /v1/audio/voices
@@ -308,7 +312,7 @@ generate_speech = [
   "response_format: mp3 (default), wav, pcm, flac or opus; speed: 0.25-4.0.",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/audio.py §OpenAICreateSpeechRequest: formats and speed range; the openai adapter requests mp3 when response_format is unset
 ]
 
-[openai.models."IndexTeam/IndexTTS-2.5"]
+["vllm/openai".models."IndexTeam/IndexTTS-2.5"]
 capabilities = ["voice", "reference"]  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/tts_adapters/indextts2.py IndexTTS25Adapter extends IndexTTS2Adapter: ref_audio, or a voice in uploaded_speakers
 generate_speech = [
   "Pass reference_audio to clone a voice from a local audio file, or pass voice only when the user names a speaker already uploaded to the server (there are no built-in preset voice names).",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/tts_adapters/indextts2.py IndexTTS2Adapter.validate; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/api_server.py /v1/audio/voices
@@ -317,7 +321,7 @@ generate_speech = [
   "response_format: mp3 (default), wav, pcm, flac or opus; speed: 0.5-2.0, which scales the spoken duration (2.0 speaks twice as fast).",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/audio.py §OpenAICreateSpeechRequest: formats; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/tts_adapters/indextts2.py IndexTTS25Adapter.validate: speed 0.5-2.0, duration_factor = 1 / speed; the openai adapter requests mp3 when response_format is unset
 ]
 
-[openai.models."MiniMaxAI/MiniMax-H3"]
+["vllm/openai".models."MiniMaxAI/MiniMax-H3"]
 capabilities = ["text", "frames", "reference"]  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/videos.py
 generate_video = [
   "Text-to-video needs aspect_ratio 21:9, 16:9, 4:3, 1:1, 3:4 or 9:16; with frames the ratio follows the image, and with references it defaults to 16:9.",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/videos.py §aspect_ratio

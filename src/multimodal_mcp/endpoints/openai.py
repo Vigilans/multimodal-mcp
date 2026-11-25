@@ -6,14 +6,36 @@ from typing import Any
 
 from openai import AsyncOpenAI, omit
 
-from . import data_uri, download, given, merge, read_file, unsupported
+from ..catalog.api_notes import model_dialect
+from . import (
+    data_uri,
+    download,
+    endpoint_class,
+    given,
+    read_file,
+    unsupported,
+)
 
 STATUS = {"queued": "queued", "in_progress": "running", "completed": "completed", "failed": "failed"}
 
 
 class Endpoint:
+    vllm: "Endpoint | None" = None
+
     def __init__(self, base_url: str | None, api_key: str):
         self.client = AsyncOpenAI(base_url=base_url, api_key=api_key, max_retries=0, timeout=600)
+
+    def _adapter(self, model: str, category: str) -> "Endpoint":
+        if type(self) is Endpoint and model_dialect("openai", model, category) == "vllm/openai":
+            if self.vllm is None:
+                cls = endpoint_class("vllm/openai")
+                self.vllm = cls.__new__(cls)
+                self.vllm.client = self.client
+            return self.vllm
+        return self
+
+    def _video_options(self, frames: list[int], references: list[str], options: dict | None) -> dict | None:
+        return options
 
     async def generate_image(self, model, prompt, *, images, mask, size, quality, options):
         args = dict(model=model, prompt=prompt, extra_body=options, **given(size=size, quality=quality))
@@ -74,21 +96,16 @@ class Endpoint:
         if resolution:
             raise ValueError("OpenAI-compatible video generation does not support resolution; pass size as WIDTHxHEIGHT")
         fields: dict[str, Any] = given(model=model, prompt=prompt, aspect_ratio=aspect_ratio, size=size, seconds=seconds)
-        # vLLM-Omni's MiniMax-H3 picks the branch from extra_params: fl2va places frames by index, ref2va takes
-        # the references; files go in order, images before videos before audio.
-        frames = [path for path in (first_frame, last_frame) if path]
+        adapter = self._adapter(model, "video")
+        frames = {i: path for i, path in ((0, first_frame), (-1, last_frame)) if path}
         references = [*(images or []), *(videos or []), *(audios or [])]
-        if frames:
-            indices = [index for index, path in ((0, first_frame), (-1, last_frame)) if path]
-            options = merge({"extra_params": {"task": "fl2va", "frame_indices": indices}}, options)
-        elif references:
-            options = merge({"extra_params": {"task": "ref2va"}}, options)
-        files = frames + references
+        files = [*frames.values(), *references]
+        options = adapter._video_options(list(frames), references, options)
         # Multipart fields are strings; nested values such as vLLM-Omni's extra_params travel as JSON.
         for key, value in (options or {}).items():
             fields[key] = json.dumps(value) if isinstance(value, (dict, list)) else value
         name = "input_reference" if len(files) == 1 else "input_references"
-        return await self.client.post(
+        return await adapter.client.post(
             "/videos",
             cast_to=object,
             body=fields,
