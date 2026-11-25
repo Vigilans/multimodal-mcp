@@ -5,13 +5,14 @@ from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal, NotRequired, TypedDict
+from typing import Annotated, Any, Literal
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from fastmcp import Context, FastMCP
-from pydantic import BaseModel, ConfigDict, Field, SkipValidation, ValidationError
+from pydantic import Field, SkipValidation, ValidationError
 
+from . import schemas
 from .catalog import api_notes as notes
 from .catalog import prompt_guides as guides
 from .config import Category, Config
@@ -34,69 +35,6 @@ prompts, checking results and delivering them.
 """
 # Tools that send requests to a provider's API.
 PROVIDER_API_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}
-
-OutputPath = Annotated[
-    str | None,
-    Field(description="Absolute path for the result file; a file already at that path is replaced. Defaults to a dated cache directory."),
-]
-Options = Annotated[
-    dict[str, Any] | None,
-    Field(description="Endpoint-specific request fields, merged into the request body."),
-]
-ImageSize = Annotated[
-    str | None,
-    Field(description="WIDTHxHEIGHT, an aspect ratio such as 16:9, or a size tier such as 2K, as the model supports."),
-]
-Quality = Annotated[str | None, Field(description="Rendering quality, for models that take one; the API notes list the values.")]
-AudioFile = Annotated[str, Field(description="Absolute path of the audio file.")]
-Language = Annotated[
-    str | None,
-    Field(description="Speech language, in the format in the API notes, such as en or en-US. Omit to auto-detect."),
-]
-AsrPrompt = Annotated[
-    str | None,
-    Field(description="Text that steers the recognizer, for models that take one; the API notes say how each model reads it."),
-]
-Hotwords = Annotated[list[str] | None, Field(description="Names and terms the recognizer should favor.")]
-DocumentFile = Annotated[str, Field(description="Absolute path of the document or image.")]
-
-
-class Noul(TypedDict):
-    type: Literal["noul"]
-    instructions: str
-    criteria: NotRequired[dict[Literal["true", "false"], str]]
-
-
-class Choice(TypedDict):
-    type: Literal["choice"]
-    instructions: str
-    criteria: Annotated[dict[str, str], Field(min_length=1)]
-
-
-class Score(TypedDict):
-    type: Literal["score"]
-    instructions: str
-    criteria: Annotated[list[str], Field(min_length=1)]
-
-
-Questions = Annotated[
-    dict[str, Annotated[Noul | Choice | Score, Field(discriminator="type")]],
-    Field(min_length=1, description="Questions keyed by answer ID."),
-]
-State = Annotated[
-    str | dict[str, Any] | list[Any] | None,
-    Field(description="Evidence shared by all questions: text, a JSON object or a JSON array."),
-]
-Files = Annotated[
-    list[str] | None,
-    Field(description="Absolute paths, in order, of UTF-8 text, media or PDF files."),
-]
-
-
-class Record(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    state: State = None
-    files: Files = None
 
 
 def _output(category: str, name: str, suffix: str, output_path: str | None, index: int = 0) -> Path:
@@ -238,7 +176,7 @@ def build(config: Config) -> FastMCP:
         capability: Annotated[
             str | None, Field(description="Only models with this capability, such as edit, word, design or frames.")
         ] = None,
-    ) -> dict:
+    ) -> schemas.ListModelsResult:
         """List the configured models and category defaults, for choosing a model.
 
         Each model has its name to pass as model (the provider's model ID, or <provider>/<model ID> when several
@@ -276,7 +214,7 @@ def build(config: Config) -> FastMCP:
             bool,
             Field(description="Include the family's prompt guide and fetch its files. Turn off when the same family's guide is still in your context, or while comparing candidate models' API notes; get the guide for the chosen model."),
         ] = True,
-    ) -> dict:
+    ) -> schemas.ModelGuideResult:
         """Get a model's API notes and its family's prompt guide.
 
         API notes give accepted values, input limits, options and side effects such as billing, keyed by category
@@ -313,7 +251,7 @@ def build(config: Config) -> FastMCP:
                 result["prompt_guide"]["references"] = references
         return result
 
-    def save_images(outputs: list[tuple[bytes, str]], name: str, output_path: str | None) -> dict:
+    def save_images(outputs: list[tuple[bytes, str]], name: str, output_path: str | None) -> schemas.ImageResult:
         paths = []
         for index, (data, suffix) in enumerate(outputs):
             path = _output("image", name, suffix, output_path, index)
@@ -335,11 +273,11 @@ def build(config: Config) -> FastMCP:
                 list[str] | None,
                 Field(description="Absolute paths, in order, of images whose subject or style the new image should follow."),
             ] = None,
-            size: ImageSize = None,
-            quality: Quality = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            size: schemas.ImageSize = None,
+            quality: schemas.Quality = None,
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.ImageResult:
             """Generate new images from a prompt and save them to files.
 
             Use for any new image, including one that follows the subject or style of images passed as references; use
@@ -369,11 +307,11 @@ def build(config: Config) -> FastMCP:
             mask: Annotated[
                 str | None, Field(description="Absolute path of a PNG mask over the first image; the API notes give its format.")
             ] = None,
-            size: ImageSize = None,
-            quality: Quality = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            size: schemas.ImageSize = None,
+            quality: schemas.Quality = None,
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.ImageResult:
             """Edit an existing image according to a prompt and save the results to files.
 
             Use when an image should change while its other parts stay as they are; to make a new image that only
@@ -391,14 +329,14 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def transcribe_audio(
-            file: AudioFile,
+            file: schemas.AudioFile,
             model: AsrModel = None,
-            language: Language = None,
-            prompt: AsrPrompt = None,
-            hotwords: Hotwords = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            language: schemas.Language = None,
+            prompt: schemas.AsrPrompt = None,
+            hotwords: schemas.Hotwords = None,
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.TranscriptResult:
             """Transcribe an audio file to text.
 
             Use when only the words matter; use transcribe_audio_with_timestamps for timings or speaker labels. Saves
@@ -424,19 +362,19 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def transcribe_audio_with_timestamps(
-            file: AudioFile,
+            file: schemas.AudioFile,
             granularity: Annotated[
                 Literal["segment", "word"],
                 Field(description="segment for phrase timings such as subtitles; word for per-word timings such as alignment or cutting."),
             ] = "segment",
             speakers: Annotated[bool, Field(description="Label each segment or word with its speaker.")] = False,
             model: TimestampModel = None,
-            language: Language = None,
-            prompt: AsrPrompt = None,
-            hotwords: Hotwords = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            language: schemas.Language = None,
+            prompt: schemas.AsrPrompt = None,
+            hotwords: schemas.Hotwords = None,
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.TimestampedTranscriptResult:
             """Transcribe an audio file with segment or word timestamps in seconds, optionally labeling speakers.
 
             Use for subtitles, alignment, cutting or speaker attribution; use transcribe_audio when only the text
@@ -474,11 +412,11 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def recognize_text(
-            file: DocumentFile,
+            file: schemas.DocumentFile,
             model: OcrModel = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.OcrTextResult:
             """Recognize the text of a document or image and save it as Markdown.
 
             Use when only the text matters; use recognize_text_with_layout for each block's label and position. An
@@ -509,11 +447,11 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def recognize_text_with_layout(
-            file: DocumentFile,
+            file: schemas.DocumentFile,
             model: LayoutModel = None,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.OcrLayoutResult:
             """Recognize the text of a document or image as labeled blocks with their positions on the page.
 
             Use when the position or kind of text matters, such as for cropping a table or figure or reading a form;
@@ -559,9 +497,9 @@ def build(config: Config) -> FastMCP:
             timestamps: Annotated[
                 bool, Field(description="Also write segment and word timestamps to a JSON file beside the audio, for models that return them.")
             ] = False,
-            options: Options = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            options: schemas.Options = None,
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.SpeechResult:
             """Synthesize speech from text and save it to an audio file.
 
             The voice is either voice, a preset or registered voice ID such as one from voice_design, or
@@ -607,8 +545,8 @@ def build(config: Config) -> FastMCP:
                 str | None, Field(description="Text spoken in the preview, for models that take one.")
             ] = None,
             voice_id: Annotated[str | None, Field(description="ID to assign, for models that let you choose it.")] = None,
-            output_path: OutputPath = None,
-        ) -> dict:
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.VoiceDesignResult:
             """Create a reusable voice from a description and save a preview clip.
 
             Use when no preset voice fits; afterwards pass the returned voice_id as voice to generate_speech, with a
@@ -660,8 +598,8 @@ def build(config: Config) -> FastMCP:
                 int | None,
                 Field(description="Duration in whole seconds within the model's range in the API notes, such as 8."),
             ] = None,
-            options: Options = None,
-        ) -> dict:
+            options: schemas.Options = None,
+        ) -> schemas.VideoJobSubmitted:
             """Submit a video generation job and return without waiting for the video.
 
             The video can come from the prompt alone, open or close on first_frame and last_frame images, or follow
@@ -697,8 +635,8 @@ def build(config: Config) -> FastMCP:
         async def get_video_job(
             model: Annotated[Literal[tuple(names)], Field(description="The model the job was submitted to.")],
             video_id: Annotated[str, Field(description="The id that generate_video returned.")],
-            output_path: OutputPath = None,
-        ) -> dict:
+            output_path: schemas.OutputPath = None,
+        ) -> schemas.VideoJobResult:
             """Check a job from generate_video and download the video once it is done.
 
             status is queued, running, completed or failed; while the job is queued or running, wait about 30 seconds
@@ -718,7 +656,6 @@ def build(config: Config) -> FastMCP:
 
     if names := list(models.get("omni", {})):
         OmniModel = model_param("omni", names)
-        AgentId = Annotated[str, Field(description="The agent_id that start_omni_agent returned.")]
         agents = OmniAgents(
             {name: (model, config.providers[model.provider]) for name, model in models["omni"].items()}, mcp, CACHE_DIR
         )
@@ -735,7 +672,7 @@ def build(config: Config) -> FastMCP:
                 str | None,
                 Field(description="Absolute path of the working directory for the agent's files and shell commands. Omit to use the client session's directory, else the server's working directory."),
             ] = None,
-        ) -> dict:
+        ) -> schemas.OmniAgentBrief:
             """Start an omni agent that analyzes images, audio and video, and return at once with its agent_id.
 
             The agent works in the background on the omni model: it reads files and runs shell commands, such as
@@ -750,11 +687,11 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def continue_omni_agent(
-            agent_id: AgentId,
+            agent_id: schemas.AgentId,
             message: Annotated[
                 str, Field(description="A follow-up question or correction, such as a new question about the same media.")
             ],
-        ) -> dict:
+        ) -> schemas.OmniAgentContinuation:
             """Send an omni agent a follow-up message.
 
             While the agent's run is active, the message joins that run and enters the conversation before the next
@@ -767,11 +704,11 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations={"readOnlyHint": True, "openWorldHint": False})
         def get_omni_agent(
-            agent_id: AgentId,
+            agent_id: schemas.AgentId,
             offset: Annotated[
                 int, Field(ge=0, description="Offset into the tool calls, counted from the latest; pass next_offset for older ones.")
             ] = 0,
-        ) -> dict:
+        ) -> schemas.OmniAgentState:
             """Get an omni agent's status, its answer or error, and a page of the tool calls it made.
 
             status is running, completed, failed or cancelled; output holds a completed run's answer, and error says
@@ -788,7 +725,7 @@ def build(config: Config) -> FastMCP:
         async def wait_omni_agents(
             agent_ids: Annotated[list[str], Field(min_length=1, description="agent_ids from start_omni_agent.")],
             timeout_seconds: Annotated[float, Field(gt=0, le=240, description="Longest wait.")] = 30,
-        ) -> dict:
+        ) -> schemas.WaitOmniAgentsResult:
             """Wait until the current run of any of the omni agents ends, or the timeout passes.
 
             Returns as soon as one agent is completed, failed or cancelled, including one that already was, so drop
@@ -799,7 +736,7 @@ def build(config: Config) -> FastMCP:
             return await agents.wait(agent_ids, timeout_seconds)
 
         @mcp.tool(annotations={"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False})
-        async def stop_omni_agent(agent_id: AgentId) -> dict:
+        async def stop_omni_agent(agent_id: schemas.AgentId) -> schemas.OmniAgentBrief:
             """Cancel an omni agent's current run, keeping the conversation so far.
 
             Tool calls in progress are interrupted and their results lost; continue_omni_agent starts a new run from
@@ -812,7 +749,7 @@ def build(config: Config) -> FastMCP:
         DecisionModel = model_param("decision", names)
 
         async def evaluate(
-            record: Record, questions: Questions, model: str | None, options: Options, prefix: int,
+            record: schemas.Record, questions: schemas.Questions, model: str | None, options: schemas.Options, prefix: int,
             cache: dict[str, asyncio.Task[systemone.DecisionFile] | None],
         ) -> dict:
             if record.state is None and not record.files:
@@ -838,12 +775,12 @@ def build(config: Config) -> FastMCP:
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def decide(
-            questions: Questions,
-            state: State = None,
-            files: Files = None,
+            questions: schemas.Questions,
+            state: schemas.State = None,
+            files: schemas.Files = None,
             model: DecisionModel = None,
-            options: Options = None,
-        ) -> dict:
+            options: schemas.Options = None,
+        ) -> schemas.DecisionResult:
             """Evaluate named questions over one subject supplied as state, files, or both.
 
             Returns model, usage and answers keyed by question ID. A noul gives the probability of true, a choice gives
@@ -851,15 +788,15 @@ def build(config: Config) -> FastMCP:
             Answers include probabilities and confidence when the provider returns them.
             Use decide_batch to apply the same questions to multiple subjects.
             """
-            return await evaluate(Record(state=state, files=files), questions, model, options, 0, {})
+            return await evaluate(schemas.Record(state=state, files=files), questions, model, options, 0, {})
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def decide_batch(
-            questions: Questions,
-            records: Annotated[list[SkipValidation[Record]], Field(min_length=1, description="Independent subjects, each with the same state and files fields as decide. Put shared reference files first in every files list.")],
+            questions: schemas.Questions,
+            records: Annotated[list[SkipValidation[schemas.Record]], Field(min_length=1, description="Independent subjects, each with the same state and files fields as decide. Put shared reference files first in every files list.")],
             model: DecisionModel = None,
-            options: Options = None,
-        ) -> dict:
+            options: schemas.Options = None,
+        ) -> schemas.BatchDecisionResult:
             """Evaluate the same questions over a batch of independent records, one request per record.
 
             Returns results in input order. Each entry is a decide result (model, answers and usage) or a record-level
@@ -869,17 +806,17 @@ def build(config: Config) -> FastMCP:
             parsed = []
             for record in records:
                 try:
-                    parsed.append(Record.model_validate(record))
+                    parsed.append(schemas.Record.model_validate(record))
                 except ValidationError as error:
                     parsed.append(error)
-            valid = [r for r in parsed if isinstance(r, Record)]
+            valid = [r for r in parsed if isinstance(r, schemas.Record)]
             shared_state = bool(valid) and valid[0].state is not None and all(r.state == valid[0].state for r in valid)
             prefix = 0 if shared_state else systemone.shared_prefix(r.files or [] for r in valid)
             counts = Counter(path for record in valid for path in record.files or [])
             cache = {path: None for path, count in counts.items() if count > 1}
             limit = asyncio.Semaphore(4)
 
-            async def run(record: Record | ValidationError) -> dict:
+            async def run(record: schemas.Record | ValidationError) -> dict:
                 if isinstance(record, ValidationError):
                     raise record
                 async with limit:
