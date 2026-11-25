@@ -10,8 +10,8 @@
 # lists its own.
 # A configured model takes the first entry whose <name> or an alias matches it as a glob, ignoring case and anything
 # up to the last "/", with or without a trailing date version (-YYMMDD or -YYYY-MM-DD).
-# Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Each vLLM table inherits the base
-# protocol's tool notes.
+# Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Decision notes follow the model's
+# decision dialect. Each vLLM table inherits the base protocol's tool notes.
 # Notes are keyed by a tool, or by a category when shared across that category's tools. Each note's comment, and the
 # comment on capabilities, gives its source: a doc URL and section, source code at a pinned version, or the observed error.
 
@@ -202,6 +202,13 @@ voice_design = [
   "Voices are kept for a year after last use, up to 200 per project.",  # https://ai.google.dev/gemini-api/docs/voice-design §Manage your voices
 ]
 
+[gemini.models."gemini-decision-1"]
+capabilities = ["image", "audio", "video", "pdf"]  # https://aistudio.google.com/docs/decisions-api.md §Input
+decision = [
+  "1-1,000 questions per input, 2-255 options per choice or ordered levels per score. Choice options are sorted by UTF-8 key before evaluation.",  # https://aistudio.google.com/docs/decisions-api.md §Limits, §Pick one option (choice)
+  "noul ranges from 0.01 to 0.99. A safety block rejects the whole input.",  # https://aistudio.google.com/docs/decisions-api.md §Yes or no (noul), §Limitations
+]
+
 [deepseek]
 asr = [
   "Audio up to 120 seconds; the server converts it to 16 kHz mono WAV with ffmpeg.",  # https://api-docs.deepseek.com/zh-cn/guides/asr §请求; src/multimodal_mcp/endpoints/deepseek.py DeepSeek.transcribe
@@ -280,9 +287,20 @@ capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §I
 [openai.models."gemini-*-argon"]
 capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §Image understanding (image_url), §Audio understanding (input_audio)
 
+[openai.models."gpt-*-luna*"]
+aliases = ["gpt-luna-*"]
+capabilities = ["image"]  # https://developers.openai.com/api/reference/resources/decisions/methods/create.md §input, user message parts
+decision = [
+  "1-400 questions per input, 2-255 options per choice and 2-10 levels per score. Any question can return a refusal while others receive answers.",  # https://developers.openai.com/api/reference/resources/decisions/methods/create.md §questions, §answers
+  "Caching starts at 1,024 identical shared input tokens. Use options.prompt_cache_key to partition reuse. usage.input_tokens_details reports cached_tokens and cache_write_tokens.",  # https://developers.openai.com/api/docs/guides/decisions.md §Reuse shared input with prompt caching
+]
+
 # Self-hosted models served by vLLM or vLLM-Omni.
 
 ["vllm/openai"]
+decision = [
+  "The Decisions route takes text and image inputs, with 1-64 questions, 2-26 options per choice and 2-10 levels per score.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §OpenAI Decisions API, §Images through the Decisions endpoint
+]
 
 ["vllm/openai".models."Qwen/Qwen-Image-2.1"]
 capabilities = ["generate", "edit", "reference"]  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/images.py; https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/api_server.py /v1/images/edits takes a list of images; src/multimodal_mcp/endpoints/openai.py OpenAI.generate_image sends references and edit images alike to images.edit
@@ -329,4 +347,54 @@ generate_video = [
   "resolution is unsupported; use aspect_ratio or size.",  # src/multimodal_mcp/endpoints/openai.py OpenAI.generate_video
   "seconds is a positive whole number.",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/videos.py §SecondStr
   "Fields beyond the tool parameters go in options under extra_params.",  # https://github.com/vllm-project/vllm-omni/blob/64903b8e30b6595e4018c66232abbbd806aa9dfd/vllm_omni/entrypoints/openai/protocol/videos.py §extra_params
+]
+
+["vllm/openai".models."Cloudflare/clef-*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Clef-Flash, §Clef-Omni, §Images through the Decisions endpoint
+
+["vllm/openai".models."LiquidAI/d1-3B"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Liquid d1, §Images through the Decisions endpoint
+
+["vllm/openai".models."vllm-sr/d3*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0, §Images through the Decisions endpoint
+
+[systemone]
+decision = [
+  "questions is keyed by answer ID. Give choice criteria as option names mapped to descriptions and score criteria as level descriptions in order, starting at level 0.",  # https://docs.typesafe.ai/api/system-one.md §OpenAPI; https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Request fields
+]
+
+[systemone.models."jev-*"]
+capabilities = ["image"]  # https://docs.typesafe.ai/images.md §Turning on images
+decision = [
+  "1-255 options per choice and 1-10 levels per score. noul is the probability of yes. Choice and score confidence measure concentration of the distribution.",  # https://docs.typesafe.ai/api/system-one.md §OpenAPI; https://docs.typesafe.ai/confidence.md §How confidence is calculated
+  "Images must be still PNG or JPEG, 280-1568 pixels on each side and at most 16 MiB each. The body including base64, all processed images, and the expanded request must each fit 32 MiB.",  # https://docs.typesafe.ai/images.md §Limits
+]
+
+["vllm/systemone"]
+decision = [
+  "Limits are 64 questions, 26 options per choice and 10 levels per score. options.cache_salt partitions prefix-cache reuse on servers with caching enabled.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Limits, §Request fields
+]
+
+["vllm/systemone".models."Cloudflare/clef-omni"]
+capabilities = ["image", "audio", "video"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Clef-Omni
+decision = [
+  "Audio files cannot be combined with videos that have soundtracks. The model reads all questions in one pass.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Clef-Omni
+]
+
+["vllm/systemone".models."Cloudflare/clef-flash"]
+capabilities = ["image", "video"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Clef-Flash
+decision = [
+  "Videos are sampled at 2 fps and their soundtracks are ignored. State is truncated to 16,384 tokens or the configured model limit, whichever is smaller.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Clef-Flash
+]
+
+["vllm/systemone".models."LiquidAI/d1-3B"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Liquid d1
+decision = [
+  "Images precede state and are reduced to at most 1024 × 1024 pixels.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Liquid d1
+]
+
+["vllm/systemone".models."vllm-sr/d3*"]
+capabilities = ["image", "video"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0
+decision = [
+  "Video is sampled at 2 fps, up to 32 frames. Each question gets a separate read. Media are shared across questions in the request.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0
 ]

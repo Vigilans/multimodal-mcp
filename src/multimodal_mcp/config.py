@@ -8,8 +8,8 @@ from pydantic import BaseModel, model_validator
 
 from .catalog.api_notes import scopes
 
-Category = Literal["image", "asr", "ocr", "tts", "video", "omni"]
-Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek", "vllm/openai"]
+Category = Literal["image", "asr", "ocr", "tts", "video", "omni", "decision"]
+Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek", "vllm/openai", "systemone", "vllm/systemone"]
 
 CAPABILITIES: dict[str, set[str]] = {
     "image": {"generate", "edit", "reference", "mask"},
@@ -18,6 +18,7 @@ CAPABILITIES: dict[str, set[str]] = {
     "tts": {"voice", "reference", "timestamps", "design"},
     "video": {"text", "frames", "reference"},
     "omni": {"image", "audio"},  # The media an omni model reads.
+    "decision": {"image", "audio", "video", "pdf"},  # Optional media beyond the shared UTF-8 text input.
 }
 
 DEFAULT_PATH = Path.home() / ".agents" / "mcp" / "multimodal" / "config.toml"
@@ -98,6 +99,10 @@ class Config(BaseModel):
                     )
                 if category == "omni" and model.endpoint not in {"openai", "vllm/openai"}:
                     raise ValueError(f"models.omni[{index}].endpoint: omni models need an openai or vllm/openai endpoint")
+                if category == "decision" and model.endpoint not in {"openai", "gemini", "vllm/openai", "systemone", "vllm/systemone"}:
+                    raise ValueError(f"models.decision[{index}].endpoint: decision models need an openai, gemini, vllm/openai, systemone or vllm/systemone endpoint")
+                if model.endpoint in {"systemone", "vllm/systemone"} and category != "decision":
+                    raise ValueError(f"models.{category}[{index}].endpoint: {model.endpoint} serves only decision models")
                 if model.capabilities is None:
                     model.capabilities = scopes(model.endpoint, model.model, category)[-1].get("capabilities")
                     if model.capabilities is None:

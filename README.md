@@ -6,7 +6,7 @@
 [![License](https://img.shields.io/github/license/Vigilans/multimodal-mcp)](LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Vigilans/multimodal-mcp/ci.yml?branch=main&label=CI)](https://github.com/Vigilans/multimodal-mcp/actions/workflows/ci.yml)
 
-One MCP server for media generation and media understanding across OpenAI, Gemini, MiniMax, Volcengine Ark, DeepSeek, self-hosted `vLLM` and `vLLM-Omni` deployments, and multi-provider gateways. It covers reference-guided and masked image generation and editing (`image`), text, frame and multimodal-reference video generation (`video`), speech synthesis, zero-shot voice cloning, voice design and timed speech (`tts`), timed and speaker-labeled speech recognition (`asr`), text and layout recognition in documents and images (`ocr`), and background multimodal sub-agents (`omni`).
+One MCP server for media generation and media understanding across OpenAI, Gemini, MiniMax, Volcengine Ark, DeepSeek, self-hosted `vLLM` and `vLLM-Omni` deployments, multi-provider gateways and more. It covers reference-guided and masked image generation and editing (`image`), text, frame and multimodal-reference video generation (`video`), speech synthesis, zero-shot voice cloning, voice design and timed speech (`tts`), timed and speaker-labeled speech recognition (`asr`), text and layout recognition in documents and images (`ocr`), background multimodal sub-agents (`omni`) and structured decisions (`decision`).
 
 - **Capability-gated tools and model selection**: Declare providers, models and capabilities in TOML; the server registers only tools backed by a configured model, scopes each tool's `model` enum to capable models, and validates call-specific requirements (references, masks, first and last frames, reference video and audio, voice samples, timestamps, speakers, hotwords) before sending a request.
 - **Model-specific prompt and API guides**: `get_model_guide` pairs endpoint and model parameter rules with per-family official vendor prompt guides fetched from upstream on demand and indexed to the exact sections for the task; with the companion [multimodal](skills/multimodal/SKILL.md) skill, agents check guides before drafting prompts, inspect generated images, video frames, transcripts and OCR pages afterward, and make at most one targeted repair call.
@@ -84,7 +84,7 @@ endpoint = "openai"           # Gemini's OpenAI-compatible API
 base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
 env_key = "GEMINI_API_KEY"
 
-[[models.image]]              # models.<image|video|tts|asr|ocr|omni>
+[[models.image]]              # models.<image|video|tts|asr|ocr|omni|decision>
 provider = "openai"
 model = "gpt-image-2.5-flare"
 description = "Fast image generation and editing"
@@ -144,6 +144,7 @@ A model without `capabilities` takes the list from [api-notes.toml](src/multimod
 | `ocr` | `text` | The text of each page |
 | | `layout` | Labeled text blocks with their positions |
 | `omni` | `image`, `audio` | The media the model reads |
+| `decision` | `image`, `audio`, `video`, `pdf` | Media and PDF files the model reads |
 
 ## Model guides and prompt workflow
 
@@ -167,6 +168,7 @@ The companion [multimodal](skills/multimodal/SKILL.md) skill turns this into a f
 | `recognize_text` | an `ocr` model has `text` |
 | `recognize_text_with_layout` | an `ocr` model has `layout` |
 | `start_omni_agent`, `continue_omni_agent`, `get_omni_agent`, `wait_omni_agents`, `stop_omni_agent` | an `omni` model exists |
+| `decide`, `decide_batch` | a `decision` model exists |
 
 ### Model selection and `options`
 
@@ -188,7 +190,7 @@ Each tool's `model` parameter is an enum of the models that can perform it. Call
 
 A named model that lacks a requirement is rejected before any request. Without `model`, the server uses the only capable model, else the category default if capable, else asks for a choice. Results report the model used.
 
-`generate_image`, `edit_image`, `generate_video`, `generate_speech`, `transcribe_audio`, `transcribe_audio_with_timestamps`, `recognize_text` and `recognize_text_with_layout` take `options`, merged into the endpoint's request body, for fields beyond the common parameters; the API notes list the useful ones.
+`generate_image`, `edit_image`, `generate_video`, `generate_speech`, `transcribe_audio`, `transcribe_audio_with_timestamps`, `recognize_text`, `recognize_text_with_layout`, `decide` and `decide_batch` take `options`, merged into the endpoint's request body, for fields beyond the common parameters; the API notes list the useful ones.
 
 ### Output files and schemas
 
@@ -208,28 +210,40 @@ Omni agents run in the background on [Pydantic AI](https://ai.pydantic.dev/) (`p
 - **Steering and cancellation**: `continue_omni_agent` adds a message to the active run, or starts a new run on the conversation after the previous one ended; `stop_omni_agent` cancels the current run while keeping the conversation so far.
 - **Runtime and limits**: Agents read files (receiving `wav` and `mp3` files as native audio when the model has `audio`), call `list_models`, `get_model_guide` and the transcription tools, and run shell commands such as `ffmpeg` and `ffprobe`, taken from `PATH` or, when `PATH` lacks either, downloaded once with `static-ffmpeg`. Agents live in server memory and are lost when the server restarts, and a provider request already in flight may complete and be billed after cancellation.
 
+### Structured decisions
+
+Decision models make structured judgments in a single forward pass, complementing background omni agents:
+
+- **System 2 (`omni`)**: A multi-turn reasoning loop with shell and media tools for open-ended inspection.
+- **System 1 (`decision`)**: A single forward pass that evaluates independent `noul`, `choice` and `score` questions with calibrated probabilities.
+
+Subjects are passed as `state` (text or JSON), local `files` (UTF-8 text, media or PDF), or both, and tools return structured answers directly without writing files. `decide` evaluates one subject; `decide_batch` runs the same questions across independent records in input order, isolating record-level errors and placing shared `state` or leading `files` first for prefix caching.
+
 ## Endpoints
 
 An endpoint is an API protocol the server speaks, such as OpenAI's or Ark's. Each endpoint sends requests to a `base_url`, the API root that the paths in the table below are appended to. Without one, it uses the default API root in the table.
 
 A provider's `endpoint` applies to all its models, and a model can name a different one with its own `endpoint`, so one gateway can serve several endpoints under one `base_url`. A gateway whose endpoints sit under different API roots sets `endpoints` instead of `endpoint` and `base_url`: each key is an endpoint, each value is that endpoint's `base_url`, and every model on the gateway names its `endpoint`.
 
-A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai` and `vllm/openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. A `base_url` with a path is used as given.
+A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. The `vllm/openai`, `systemone` and `vllm/systemone` endpoints also use `.../v1`. A `base_url` with a path is used as given.
 
-| Endpoint | Default `base_url` | Image | Video | TTS | ASR | OCR |
-|---|---|---|---|---|---|---|
-| `openai` | `https://api.openai.com/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | |
-| `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` | `/interactions`, background | `/interactions`, `/voices` | `/interactions` | |
-| `minimax` | `https://api.minimaxi.com` | `/v1/image_generation` (references are portrait subjects) | `/v2/video_generation` | `/v1/t2a_v2`, `/v1/voice_design` | `/v1/speech_to_text` | |
-| `ark` | `https://ark.cn-beijing.volces.com/api/v3` for image and video, `https://openspeech.bytedance.com/api/v3` for speech | `/images/generations` | `/contents/generations/tasks` | `/tts/unidirectional` | `/sauc/bigmodel_nostream` WebSocket | |
-| `deepseek` | `https://api.deepseek.com` | | | `/v1/tools/tts` | `/v1/tools/asr` | `/v1/tools/ocr` |
-| `vllm/openai` | `http://localhost:8000/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | |
+| Endpoint | Default `base_url` | Image | Video | TTS | ASR | OCR | Decision |
+|---|---|---|---|---|---|---|---|
+| `openai` | `https://api.openai.com/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | | `/decisions` |
+| `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` | `/interactions`, background | `/interactions`, `/voices` | `/interactions` | | `/decisions` |
+| `minimax` | `https://api.minimaxi.com` | `/v1/image_generation` (references are portrait subjects) | `/v2/video_generation` | `/v1/t2a_v2`, `/v1/voice_design` | `/v1/speech_to_text` | | |
+| `ark` | `https://ark.cn-beijing.volces.com/api/v3` for image and video, `https://openspeech.bytedance.com/api/v3` for speech | `/images/generations` | `/contents/generations/tasks` | `/tts/unidirectional` | `/sauc/bigmodel_nostream` WebSocket | | |
+| `deepseek` | `https://api.deepseek.com` | | | `/v1/tools/tts` | `/v1/tools/asr` | `/v1/tools/ocr` | |
+| `vllm/openai` | `http://localhost:8000/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | | `/decisions` |
+| `systemone` | `https://api.typesafe.ai/v1` | | | | | | `/systemone` |
+| `vllm/systemone` | `http://localhost:8000/v1` | | | | | | `/systemone` |
 
 Omni models use chat completions on `openai` or `vllm/openai`. `ark` and `deepseek` ASR decode audio with `ffmpeg` from `PATH`, downloaded once with `static-ffmpeg` when `PATH` lacks it, the same copy omni agents use.
 
 - **Volcengine Ark**: An `ark` `base_url` replaces both default roots (media and speech), so a provider with separate image/video and speech roots needs one provider entry per root. Include any plan prefix, such as `.../api/plan/v3` for Agent Plan images and video and `.../api/v3/plan` for Agent Plan speech. Ark speech models select their service with `X-Api-Resource-Id`: `doubao-seed-tts-2.0` and `doubao-seed-asr-2.0` map to `seed-tts-2.0` and `volc.seedasr.sauc.duration`; any other model name is sent as the resource ID.
 - **DeepSeek**: DeepSeek's speech and OCR requests name no model; configure them as `deepseek-tts`, `deepseek-asr` and `deepseek-ocr`, which take their capabilities from the API notes.
 - **Video media inputs**: `minimax` and `ark` video inputs pass URLs, `data:` URIs and asset URIs such as `asset://ID` through unchanged and inline local files as base64. Ark accepts reference videos only as public URLs or `asset://` IDs.
+- **vLLM and System One**: On shared gateways, `openai` uses native Decisions for `gpt-*` except `gpt-oss*`, `systemone` uses TypeSafe for `jev-*`, and other decision models use the corresponding vLLM format.
 
 ## Development
 

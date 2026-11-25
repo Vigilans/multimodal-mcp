@@ -1,11 +1,13 @@
-"""Gemini API: every category goes through the Interactions API (/interactions); video runs in the background."""
+"""Gemini Interactions and Decisions APIs. Video interactions run in the background."""
 
 import base64
 import json
+import re
+from itertools import count
 
 import httpx
 
-from . import check, given, merge, read_file, suffix, unsupported
+from . import check, given, merge, read_file, suffix, systemone, unsupported
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 STATUS = {"in_progress": "running", "completed": "completed", "failed": "failed", "cancelled": "failed"}
@@ -140,3 +142,30 @@ class Endpoint:
         if status == "completed":
             data = base64.b64decode(_outputs(interaction, "video")[-1]["data"])
         return _summary(interaction), status, data
+
+    async def decide(self, model, questions, state, files, prefix, options):
+        if files:
+            subject = []
+            for item in systemone.items(state, files, prefix):
+                if isinstance(item, dict):
+                    if subject and subject[-1]["type"] == "text":
+                        subject[-1]["text"] += "\n"
+                    subject.append({"type": "text", "text": systemone.json_text(item)})
+                else:
+                    _, kind, mime, data = item
+                    subject.append({"type": "document" if kind == "pdf" else kind, "mime_type": mime, "data": data})
+        else:
+            subject = state if isinstance(state, str) else systemone.json_text(state)
+        # Generated keys must also avoid valid caller keys that appear later in the map.
+        aliases = (key for i in count() if (key := f"q{i}") not in questions)
+        names = {}
+        wire = {}
+        for name, question in questions.items():
+            key = name if re.fullmatch(r"[A-Za-z0-9_-]{1,64}", name) else next(aliases)
+            names[key] = name
+            if question["type"] == "noul" and question.get("criteria"):
+                question = {**question, "criteria": {f"{k}_description": v for k, v in question["criteria"].items()}}
+            wire[key] = systemone.wire_question(question)
+        body = systemone.request(model, wire, {"input": subject}, options)
+        result = check(await self.http.post("/decisions", json=body)).json()
+        return {**result, "answers": {names[key]: answer for key, answer in result["answers"].items()}}

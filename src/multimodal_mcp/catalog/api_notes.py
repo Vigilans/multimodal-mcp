@@ -4,7 +4,7 @@ import fnmatch
 import tomllib
 from pathlib import Path
 
-from . import matching_names, notes_name
+from . import decision_dialect, matching_names, notes_name
 
 API_NOTES = tomllib.loads((Path(__file__).parent / "api-notes.toml").read_text(encoding="utf-8"))
 
@@ -28,6 +28,8 @@ def _entry(endpoint: str, model: str) -> dict:
 
 
 def model_dialect(endpoint: str, model: str, category: str) -> str:
+    if category == "decision":
+        return decision_dialect(endpoint, model)
     if endpoint == "openai" and _entry("vllm/openai", model):
         return "vllm/openai"
     return endpoint

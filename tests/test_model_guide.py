@@ -41,6 +41,7 @@ async def guide(tmp_path, monkeypatch, downloads):
             "providers": {
                 "local": {"endpoint": "openai", "api_key": "fixture", "base_url": "http://127.0.0.1:9"},
                 "minimax": {"endpoint": "minimax", "api_key": "fixture", "base_url": "http://127.0.0.1:9"},
+                "decisions": {"endpoints": {e: "http://127.0.0.1:9" for e in ("systemone", "gemini")}, "api_key": "fixture"},
             },
             "models": {
                 "image": [
@@ -48,6 +49,12 @@ async def guide(tmp_path, monkeypatch, downloads):
                     {"provider": "minimax", "model": "image-01"},
                 ],
                 "omni": [{"provider": "local", "model": "fixture-omni", "capabilities": ["image", "audio"]}],
+                "decision": [
+                    {"provider": "local", "model": "openai/gpt-6-luna-2026-11-24"},
+                    {"provider": "local", "model": "Cloudflare/clef-omni"},
+                    {"provider": "decisions", "endpoint": "systemone", "model": "typesafe/jev-latest"},
+                    {"provider": "decisions", "endpoint": "gemini", "model": "google/gemini-decision-1"},
+                ],
             },
         }
     )
@@ -103,6 +110,12 @@ async def test_a_failed_update_keeps_the_existing_file_and_reports_the_error(gui
 
 
 @pytest.mark.anyio
+async def test_self_hosted_decision_model_gets_system_one_guide(guide):
+    result = await guide(model="Cloudflare/clef-omni")
+    assert result["prompt_guide"]["family"] == "system-one"
+
+
+@pytest.mark.anyio
 async def test_a_model_without_a_family_has_no_prompt_guide(guide, downloads):
     result = await guide(model="fixture-omni")
     assert "prompt_guide" not in result
@@ -144,6 +157,8 @@ async def test_included_family_appends_notes_and_reuses_its_cache_directory(guid
     ("openai", "asr", "MOSS-Transcribe-Diarize", ["text", "segment", "speaker"], "transcribe_audio_with_timestamps", "[S01]"),
     ("openai", "tts", "IndexTTS-2.5", ["voice", "reference"], "generate_speech", "reference_audio"),
     ("openai", "video", "MiniMaxAI/MiniMax-H3", ["text", "frames", "reference"], "generate_video", "extra_params"),
+    ("openai", "decision", "Cloudflare/clef-omni", ["image"], "decision", "1-64 questions"),
+    ("systemone", "decision", "Cloudflare/clef-omni", ["image", "audio", "video"], "decision", "cache_salt"),
 ])
 async def test_self_hosted_guides_match_on_shared_and_explicit_endpoints(endpoint, category, model, capabilities, key, rule):
     config = Config.model_validate({
@@ -159,3 +174,48 @@ async def test_self_hosted_guides_match_on_shared_and_explicit_endpoints(endpoin
         assert gateway["capabilities"] == local["capabilities"] == capabilities
         assert gateway["api_notes"] == local["api_notes"]
         assert rule in " ".join(local["api_notes"][key])
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(("model", "family", "reference", "heading", "capabilities"), [
+    ("openai/gpt-6-luna-2026-11-24", "openai-decisions", "decisions.md", "Score against a rubric", ["image"]),
+    ("google/gemini-decision-1", "gemini-decisions", "decisions-api.md", "Answers, probabilities, and confidence",
+     ["image", "audio", "video", "pdf"]),
+    ("typesafe/jev-latest", "system-one", "SKILL.md", "Write the questions", ["image"]),
+])
+async def test_decision_model_gets_its_api_notes_and_vendor_sections(guide, model, family, reference, heading, capabilities):
+    result = await guide(model=model)
+    assert result["capabilities"] == capabilities
+    rules = " ".join(result["api_notes"]["decision"])
+    assert rules and "64 questions" not in rules and "cache_salt" not in rules
+    prompt = result["prompt_guide"]
+    assert prompt["family"] == family and heading in prompt["notes"]
+    assert any(item["path"].endswith(reference) and item["status"] == "downloaded" for item in prompt["references"])
+
+
+@pytest.mark.anyio
+async def test_decision_families_share_cached_scenario_guides(guide, downloads, tmp_path):
+    directory = tmp_path / "cache" / "references"
+    names = ["SKILL.md", "reranking.md", "companion-noul.md", "citation-check.md", "confidence.md"]
+    shared = [directory / "system-one" / name for name in names]
+    openai = (await guide(model="openai/gpt-6-luna-2026-11-24"))["prompt_guide"]
+    gemini = (await guide(model="google/gemini-decision-1"))["prompt_guide"]
+    jev = (await guide(model="typesafe/jev-latest"))["prompt_guide"]
+    clef = (await guide(model="Cloudflare/clef-omni"))["prompt_guide"]
+
+    for prompt, family, official, status in [
+        (openai, "openai-decisions", "decisions.md", "downloaded"),
+        (gemini, "gemini-decisions", "decisions-api.md", "present"),
+    ]:
+        provider, *scenarios = prompt["references"]
+        assert (provider["path"], provider["status"]) == (str(directory / family / official), "downloaded")
+        assert [(ref["path"], ref["status"]) for ref in scenarios] == [(str(path), status) for path in shared]
+        assert prompt["notes"].startswith(guides_module.PROMPT_GUIDES[family]["notes"].strip())
+        assert prompt["notes"].endswith(jev["notes"])
+
+    assert clef == jev
+    assert [(ref["path"], ref["status"]) for ref in jev["references"]] == [(str(path), "present") for path in shared]
+    assert downloads["calls"] == [(name, "en") for name in ["decisions.md", *names, "decisions-api.md"]]
+    assert {path for path in directory.rglob("*.md")} == {
+        *shared, directory / "openai-decisions" / "decisions.md", directory / "gemini-decisions" / "decisions-api.md",
+    }

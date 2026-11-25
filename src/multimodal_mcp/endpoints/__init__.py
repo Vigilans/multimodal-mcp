@@ -1,4 +1,4 @@
-"""Endpoint adapters. Each module exposes an `Endpoint` class with the same per-category methods."""
+"""Endpoint adapters. Adapters implement the methods for the categories they serve."""
 
 import asyncio
 import base64
@@ -18,7 +18,7 @@ MIME_ALIASES = {"audio/x-wav": "audio/wav"}
 # The path of each endpoint's official API root, which a base URL without a path takes.
 ROOT_PATHS = {
     "openai": "/v1", "gemini": "/v1beta", "ark": "/api/v3", "minimax": "", "deepseek": "",
-    "vllm/openai": "/v1",
+    "vllm/openai": "/v1", "systemone": "/v1", "vllm/systemone": "/v1",
 }
 
 
@@ -30,11 +30,12 @@ def api_root(endpoint: str, base_url: str | None) -> str | None:
 
 
 def endpoint_class(endpoint: str) -> type:
-    from . import ark, deepseek, gemini, minimax, openai, vllm
+    from . import ark, deepseek, gemini, minimax, openai, systemone, vllm
 
     return {
         "openai": openai.Endpoint, "minimax": minimax.Endpoint, "ark": ark.Endpoint,
-        "gemini": gemini.Endpoint, "deepseek": deepseek.Endpoint, "vllm/openai": vllm.OpenAIEndpoint,
+        "gemini": gemini.Endpoint, "deepseek": deepseek.Endpoint,
+        "vllm/openai": vllm.OpenAIEndpoint, "systemone": systemone.Endpoint, "vllm/systemone": vllm.SystemOneEndpoint,
     }[endpoint]
 
 

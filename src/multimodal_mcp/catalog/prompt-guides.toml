@@ -246,3 +246,45 @@ files = [
   { name = "video-gen-prompt-guide.md", kind = "guide", url = "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/video-gen-prompt-guide", select = "div.devsite-article-body" },
   { name = "omni.md", kind = "guide", url = "https://aistudio.google.com/docs/omni.md" },
 ]
+
+# decision
+
+[openai-decisions]
+category = "decision"
+models = ["gpt-*-luna*", "gpt-luna-*"]
+include = ["system-one"]
+notes = '''
+Read "Choose a question type" and the opening of "Interpret the answers" in decisions.md. For categorical routing add "Select from fixed options", for an ordered rating "Score against a rubric", and for repeated evidence "Ask multiple questions" and "Reuse shared input with prompt caching".
+Use each question's name as its questions map key. Map predicate to noul, choice values and descriptions to criteria pairs, and score levels to criteria in order. Check answers[key].type for refusal before reading answers[key].noul or another result.
+'''
+files = [
+  { name = "decisions.md", kind = "guide", url = "https://developers.openai.com/api/docs/guides/decisions.md" },
+]
+
+[gemini-decisions]
+category = "decision"
+models = ["gemini-decision-1"]
+include = ["system-one"]
+notes = '''
+In decisions-api.md, read "Best practices" and the subsection of "Question types" for the judgment: "Yes or no (noul)", "Pick one option (choice)" or "Rate on a scale (score)". For several checks on one subject add "Ask multiple questions". For setting an action threshold read "Answers, probabilities, and confidence".
+For noul, pass true_description and false_description as criteria.true and criteria.false. Choice criteria map option keys to descriptions. Score criteria list level descriptions in order, and answers[key].legend maps level indices to those descriptions.
+'''
+files = [
+  { name = "decisions-api.md", kind = "guide", url = "https://aistudio.google.com/docs/decisions-api.md" },
+]
+
+[system-one]
+category = "decision"
+models = ["*"]
+notes = '''
+For a new judgment, read "Design the state", "Write the questions" and "Criteria" in SKILL.md. Put shared evidence in state and local text, media or PDF files in files. Each questions entry takes type, instructions and criteria. When ranking short candidates against shared evidence, put each candidate in its question's instructions. For the relevance rubric and sort key, read "What Jev returns" in reranking.md and rank by answers[key].noul.
+For speculative follow-ups, read "Compose requests" in SKILL.md. When a choice may have no match, read "Ask which product, and whether any fits" and "Trust the Choice only when a product fits" in companion-noul.md. Put both questions in decide and apply the gate to their answers in code.
+For citations, read "Find each quote in the source" and "Verify whether the source supports the claim" in citation-check.md. For decision thresholds, read "Probabilities and thresholds" in SKILL.md and "When to act on confidence" in confidence.md. Check probabilities for competing peaks before using a middle score.
+'''
+files = [
+  { name = "SKILL.md", kind = "pe", url = "https://raw.githubusercontent.com/typesafe-ai/skills/main/skills/typesafe-ai/SKILL.md" },
+  { name = "reranking.md", kind = "guide", url = "https://docs.typesafe.ai/cookbooks/rerank_typesafe.md" },
+  { name = "companion-noul.md", kind = "guide", url = "https://docs.typesafe.ai/patterns/companion-noul.md" },
+  { name = "citation-check.md", kind = "guide", url = "https://docs.typesafe.ai/cookbooks/citation_check.md" },
+  { name = "confidence.md", kind = "guide", url = "https://docs.typesafe.ai/confidence.md" },
+]

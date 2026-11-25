@@ -4,12 +4,13 @@ import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
 import multimodal_mcp.server as server_module
 from multimodal_mcp.catalog import api_notes
 from multimodal_mcp.config import Config
-from multimodal_mcp.endpoints import api_root, connect, vllm
+from multimodal_mcp.endpoints import api_root, connect, openai, systemone, vllm
 
 
 def gateway(models: dict) -> Config:
@@ -109,6 +110,9 @@ def test_provider_sets_endpoint_or_endpoints(provider, error):
         ("ark", "https://gateway.example.com/api/v3/plan", "https://gateway.example.com/api/v3/plan"),
         ("openai", None, None),
         ("vllm/openai", None, None),
+        ("systemone", None, None),
+        ("systemone", "https://gateway.example.com", "https://gateway.example.com/v1"),
+        ("vllm/systemone", None, None),
         ("vllm/openai", "https://gateway.example.com/custom", "https://gateway.example.com/custom"),
     ],
 )
@@ -116,12 +120,48 @@ def test_api_root_completes_only_a_url_without_a_path(endpoint, base_url, root):
     assert api_root(endpoint, base_url) == root
 
 
+@pytest.mark.parametrize("endpoint", ["systemone", "vllm/systemone"])
+def test_systemone_only_serves_decision_models(endpoint):
+    with pytest.raises(ValueError, match="serves only decision models"):
+        gateway({"image": [{"provider": "gateway", "endpoint": endpoint, "model": "test", "capabilities": []}]})
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("protocol, owner, adapter, attr, official", [
+    ("openai", openai.Endpoint, vllm.OpenAIEndpoint, "client", "gpt-luna-preview"),
+    ("systemone", systemone.Endpoint, vllm.SystemOneEndpoint, "http", "jev-preview"),
+])
+async def test_direct_gateway_reuses_client_and_explicit_vllm_defaults_to_localhost(monkeypatch, protocol, owner, adapter, attr, official):
+    gateway = owner("https://gateway.invalid/v1", "fixture")
+    local = connect(f"vllm/{protocol}", None, "fixture")
+    gateway_client = getattr(gateway, attr)
+    local_client = getattr(local, attr)
+    response = {"answers": []} if protocol == "openai" else httpx.Response(200, json={"answers": {}})
+    monkeypatch.setattr(gateway_client, "post", AsyncMock(return_value=response))
+    args = ({"q": {"type": "noul", "instructions": "Is it present?"}}, {"id": 1}, [], 0, None)
+    try:
+        await gateway.decide(official, *args)
+        assert gateway.vllm is None
+        await gateway.decide("Cloudflare/clef-omni", *args)
+        view = gateway.vllm
+        assert isinstance(view, adapter) and getattr(view, attr) is gateway_client
+        await gateway.decide("LiquidAI/d1-3B", *args)
+        assert gateway.vllm is view
+        assert isinstance(local, adapter) and str(local_client.base_url).rstrip("/") == "http://localhost:8000/v1"
+    finally:
+        if protocol == "openai":
+            await gateway_client.close()
+            await local_client.close()
+        else:
+            await gateway_client.aclose()
+            await local_client.aclose()
+
+
 @pytest.mark.anyio
 async def test_shared_gateway_video_adds_frame_indices_only_for_vllm(tmp_path, monkeypatch):
     image = tmp_path / "frame.png"
     image.write_bytes(b"frame")
     gateway = connect("openai", "https://gateway.invalid", "fixture")
-    local = connect("vllm/openai", None, "fixture")
     post = AsyncMock(return_value={"id": "job"})
     monkeypatch.setattr(gateway.client, "post", post)
     try:
@@ -129,16 +169,25 @@ async def test_shared_gateway_video_adds_frame_indices_only_for_vllm(tmp_path, m
             await gateway.generate_video(model, "prompt", first_frame=str(image), last_frame=None, images=None,
                                          videos=None, audios=None, aspect_ratio=None, size=None, resolution=None,
                                          seconds=None, options=None)
-        native, cloud, hosted = post.await_args_list
+        native, cloud, local = post.await_args_list
         assert "extra_params" not in native.kwargs["body"]
         assert "extra_params" not in cloud.kwargs["body"]
-        assert json.loads(hosted.kwargs["body"]["extra_params"]) == {"task": "fl2va", "frame_indices": [0]}
-        assert native.kwargs["files"] == hosted.kwargs["files"]
-        assert isinstance(gateway.vllm, vllm.OpenAIEndpoint) and gateway.vllm.client is gateway.client
-        assert isinstance(local, vllm.OpenAIEndpoint) and str(local.client.base_url).rstrip("/") == "http://localhost:8000/v1"
+        assert json.loads(local.kwargs["body"]["extra_params"]) == {"task": "fl2va", "frame_indices": [0]}
+        assert native.kwargs["files"] == local.kwargs["files"]
     finally:
         await gateway.client.close()
-        await local.client.close()
+
+
+@pytest.mark.parametrize("endpoint, model, limit", [
+    ("vllm/openai", "gateway/gpt-luna-preview", "1-64 questions"),
+    ("vllm/systemone", "typesafe/jev-1.14.0", "64 questions"),
+])
+def test_explicit_dialect_inherits_only_official_capabilities(endpoint, model, limit):
+    config = gateway({"decision": [{"provider": "gateway", "endpoint": endpoint, "model": model}]})
+    assert config.models["decision"][0].capabilities == ["image"]
+    *tables, entry = api_notes.scopes(endpoint, model, "decision")
+    assert entry == {"capabilities": ["image"]}
+    assert limit in " ".join(tables[-1]["decision"])
 
 
 def test_uncatalogued_media_model_uses_shared_gateway_notes():

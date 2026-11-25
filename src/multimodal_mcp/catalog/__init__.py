@@ -16,3 +16,13 @@ def matching_names(model: str) -> set[str]:
     """A model ID's names to match: with and without a trailing date version."""
     name = notes_name(model)
     return {name, DATE.sub("", name)}
+
+
+def decision_dialect(endpoint: str, model: str) -> str:
+    """Resolve a decision model's wire protocol on a shared gateway."""
+    name = DATE.sub("", notes_name(model))
+    if endpoint == "openai" and (not name.startswith("gpt-") or name.startswith("gpt-oss")):
+        return "vllm/openai"
+    if endpoint == "systemone" and not name.startswith("jev-"):
+        return "vllm/systemone"
+    return endpoint

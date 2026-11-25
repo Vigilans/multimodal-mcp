@@ -1,26 +1,28 @@
+import asyncio
 import json
 import os
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, NotRequired, TypedDict
 from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from fastmcp import Context, FastMCP
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field, SkipValidation, ValidationError
 
 from .catalog import api_notes as notes
 from .catalog import prompt_guides as guides
 from .config import Category, Config
-from .endpoints import connect
+from .endpoints import connect, systemone
 from .omni import OmniAgents
 
 CACHE_DIR = Path.home() / ".cache" / "multimodal-mcp"
 # Hosts show the first line alone when they defer loading the server's tools.
 INSTRUCTIONS = """\
 Generate and edit images, transcribe audio, recognize text in documents and images, synthesize speech, design voices, \
-generate videos and analyze media with the media models the user configured.
+generate videos, analyze media and make structured decisions with the configured models.
 
 - Settle the model first, calling list_models when choosing among several. For each model you will call, call \
 get_model_guide once per context and read the sections its notes name for the task before writing its prompt.
@@ -30,7 +32,7 @@ list the models that can serve the call.
 - If a skill named multimodal is available, read it before writing prompts; it covers choosing models, writing \
 prompts, checking results and delivering them.
 """
-# Tools that send requests to a provider's API and save the results as new files.
+# Tools that send requests to a provider's API.
 PROVIDER_API_ANNOTATIONS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}
 
 OutputPath = Annotated[
@@ -57,6 +59,44 @@ AsrPrompt = Annotated[
 ]
 Hotwords = Annotated[list[str] | None, Field(description="Names and terms the recognizer should favor.")]
 DocumentFile = Annotated[str, Field(description="Absolute path of the document or image.")]
+
+
+class Noul(TypedDict):
+    type: Literal["noul"]
+    instructions: str
+    criteria: NotRequired[dict[Literal["true", "false"], str]]
+
+
+class Choice(TypedDict):
+    type: Literal["choice"]
+    instructions: str
+    criteria: Annotated[dict[str, str], Field(min_length=1)]
+
+
+class Score(TypedDict):
+    type: Literal["score"]
+    instructions: str
+    criteria: Annotated[list[str], Field(min_length=1)]
+
+
+Questions = Annotated[
+    dict[str, Annotated[Noul | Choice | Score, Field(discriminator="type")]],
+    Field(min_length=1, description="Questions keyed by answer ID."),
+]
+State = Annotated[
+    str | dict[str, Any] | list[Any] | None,
+    Field(description="Evidence shared by all questions: text, a JSON object or a JSON array."),
+]
+Files = Annotated[
+    list[str] | None,
+    Field(description="Absolute paths, in order, of UTF-8 text, media or PDF files."),
+]
+
+
+class Record(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    state: State = None
+    files: Files = None
 
 
 def _output(category: str, name: str, suffix: str, output_path: str | None, index: int = 0) -> Path:
@@ -175,6 +215,7 @@ def build(config: Config) -> FastMCP:
         "tts": {"generate_speech": {"voice", "reference"}, "voice_design": {"design"}},
         "video": {"generate_video": None},
         "omni": {"start_omni_agent": None},
+        "decision": {"decide": None, "decide_batch": None},
     }
 
     def model_notes(category: str, model: Any) -> dict[str, list[str]]:
@@ -198,7 +239,7 @@ def build(config: Config) -> FastMCP:
             str | None, Field(description="Only models with this capability, such as edit, word, design or frames.")
         ] = None,
     ) -> dict:
-        """List the configured media models and the category defaults, for choosing a model.
+        """List the configured models and category defaults, for choosing a model.
 
         Each model has its name to pass as model (the provider's model ID, or <provider>/<model ID> when several
         providers serve the same model ID), its category, the user's description and its capabilities. Capabilities
@@ -206,7 +247,7 @@ def build(config: Config) -> FastMCP:
         text, segment and word (timestamp granularities), speaker, hotwords; ocr: text, layout (labeled blocks with
         positions); tts: voice (preset or registered voice IDs), reference (reference_audio), timestamps, design
         (voice_design); video: text, frames (first_frame or last_frame), reference (reference media); omni: image,
-        audio (the media the model reads).
+        audio (the media the model reads); decision: image, audio, video, pdf (file inputs beyond text and JSON).
         """
         return {
             "models": [
@@ -766,5 +807,87 @@ def build(config: Config) -> FastMCP:
             Returns the agent_id, run_id, status and model.
             """
             return await agents.stop(agent_id)
+
+    if names := list(models.get("decision", {})):
+        DecisionModel = model_param("decision", names)
+
+        async def evaluate(
+            record: Record, questions: Questions, model: str | None, options: Options, prefix: int,
+            cache: dict[str, asyncio.Task[systemone.DecisionFile] | None],
+        ) -> dict:
+            if record.state is None and not record.files:
+                raise ValueError("give state or files")
+            # Media can narrow an ambiguous choice, including .ts files whose type depends on their contents.
+            if (
+                model is None and len(models["decision"]) > 1 and "decision" not in config.defaults
+                and not any(systemone.file_type(path)[0] in {"image", "audio", "video", "pdf"} for path in record.files or [])
+            ):
+                choose("decision", None, set())
+            files = []
+            for path in record.files or []:
+                if path in cache:
+                    if cache[path] is None:
+                        cache[path] = asyncio.create_task(asyncio.to_thread(systemone.load_file, path))
+                    files.append(await cache[path])
+                else:
+                    files.append(await asyncio.to_thread(systemone.load_file, path))
+            needed = {kind for _, kind, _, _ in files if kind != "text"}
+            endpoint, model_id, name = choose("decision", model, needed)
+            result = await endpoint.decide(model_id, questions, record.state, files, prefix, options)
+            return result | {"model": name}
+
+        @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
+        async def decide(
+            questions: Questions,
+            state: State = None,
+            files: Files = None,
+            model: DecisionModel = None,
+            options: Options = None,
+        ) -> dict:
+            """Evaluate named questions over one subject supplied as state, files, or both.
+
+            Returns model, usage and answers keyed by question ID. A noul gives the probability of true, a choice gives
+            the selected option, and a score gives the expected level with its legend. A question may return a refusal.
+            Answers include probabilities and confidence when the provider returns them.
+            Use decide_batch to apply the same questions to multiple subjects.
+            """
+            return await evaluate(Record(state=state, files=files), questions, model, options, 0, {})
+
+        @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
+        async def decide_batch(
+            questions: Questions,
+            records: Annotated[list[SkipValidation[Record]], Field(min_length=1, description="Independent subjects, each with the same state and files fields as decide. Put shared reference files first in every files list.")],
+            model: DecisionModel = None,
+            options: Options = None,
+        ) -> dict:
+            """Evaluate the same questions over a batch of independent records, one request per record.
+
+            Returns results in input order. Each entry is a decide result (model, answers and usage) or a record-level
+            error. If every record fails, the tool returns an error.
+            """
+            # Validate inside the batch so a malformed record has its own error alongside the successful results.
+            parsed = []
+            for record in records:
+                try:
+                    parsed.append(Record.model_validate(record))
+                except ValidationError as error:
+                    parsed.append(error)
+            valid = [r for r in parsed if isinstance(r, Record)]
+            shared_state = bool(valid) and valid[0].state is not None and all(r.state == valid[0].state for r in valid)
+            prefix = 0 if shared_state else systemone.shared_prefix(r.files or [] for r in valid)
+            counts = Counter(path for record in valid for path in record.files or [])
+            cache = {path: None for path, count in counts.items() if count > 1}
+            limit = asyncio.Semaphore(4)
+
+            async def run(record: Record | ValidationError) -> dict:
+                if isinstance(record, ValidationError):
+                    raise record
+                async with limit:
+                    return await evaluate(record, questions, model, options, prefix, cache)
+
+            outcomes = await asyncio.gather(*(run(r) for r in parsed), return_exceptions=True)
+            if all(isinstance(outcome, Exception) for outcome in outcomes):
+                raise ValueError("all decision records failed: " + "; ".join(f"[{i}] {e}" for i, e in enumerate(outcomes)))
+            return {"results": [{"error": str(r)} if isinstance(r, Exception) else r for r in outcomes]}
 
     return mcp

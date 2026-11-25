@@ -1,4 +1,4 @@
-"""OpenAI-compatible routes: /images, /audio/transcriptions, /audio/speech and /videos (as served by vLLM-Omni)."""
+"""OpenAI-compatible routes: /images, /audio/transcriptions, /audio/speech, /videos and /decisions."""
 
 import base64
 import json
@@ -13,6 +13,7 @@ from . import (
     endpoint_class,
     given,
     read_file,
+    systemone,
     unsupported,
 )
 
@@ -36,6 +37,9 @@ class Endpoint:
 
     def _video_options(self, frames: list[int], references: list[str], options: dict | None) -> dict | None:
         return options
+
+    def _decision_parts(self, model: str, items: list[Any]) -> list[dict]:
+        return [_native_part(item) for item in items]
 
     async def generate_image(self, model, prompt, *, images, mask, size, quality, options):
         args = dict(model=model, prompt=prompt, extra_body=options, **given(size=size, quality=quality))
@@ -122,3 +126,73 @@ class Endpoint:
                 f"/videos/{video_id}/content", cast_to=bytes, options={"headers": {"Accept": "application/binary"}}
             )
         return job, status, data
+
+    async def decide(self, model, questions, state, files, prefix, options):
+        adapter = self._adapter(model, "decision")
+        subject = state
+        if files or not isinstance(state, str):
+            items = systemone.items(state, files, prefix) if files else [state]
+            subject = [{"role": "user", "content": adapter._decision_parts(model, items)}]
+        body = systemone.request(model, [_question(k, q) for k, q in questions.items()], {"input": subject}, options)
+        result = await adapter.client.post("/decisions", cast_to=object, body=body)
+        return {**result, "answers": {a["name"]: _answer(a, questions[a["name"]]) for a in result["answers"]}}
+
+
+def input_image(item: systemone.DecisionFile) -> dict:
+    _, kind, mime, data = item
+    if kind != "image":
+        raise ValueError(f"/decisions on an openai endpoint does not accept {kind} files")
+    return {"type": "input_image", "image_url": f"data:{mime};base64,{data}"}
+
+
+def _native_part(item: Any) -> dict:
+    if isinstance(item, tuple):
+        return input_image(item)
+    encoded = systemone.json_text(item)
+    if (
+        isinstance(item, dict) or isinstance(item, list) and all(isinstance(v, dict) for v in item)
+    ) and len(encoded.encode()) <= 256 * 1024:
+        return {"type": "input_json", "data": item}
+    return {"type": "input_text", "text": encoded}
+
+
+def _question(name: str, q: dict) -> dict:
+    criteria = q.get("criteria")
+    match q["type"]:
+        case "noul":
+            extra = "".join(f"\n{k.capitalize()}: {v}" for k, v in (criteria or {}).items())
+            return {"type": "predicate", "name": name, "instructions": q["instructions"] + extra}
+        case "choice":
+            return {
+                "type": "choice",
+                "name": name,
+                "instructions": q["instructions"],
+                "choices": [{"value": k, "description": v} for k, v in criteria.items()],
+            }
+        case "score":
+            return {
+                "type": "score",
+                "name": name,
+                "instructions": q["instructions"],
+                "levels": [{"label": str(i), "description": v} for i, v in enumerate(criteria)],
+            }
+
+
+def _answer(a: dict, q: dict) -> dict:
+    rest = {k: v for k, v in a.items() if k not in ("name", "probability", "probabilities")}
+    probs = (
+        {
+            "probabilities": {str(r["value"]): r["probability"] for r in a["probabilities"]}
+            if a["probabilities"] is not None
+            else None
+        }
+        if "probabilities" in a
+        else {}
+    )
+    match a["type"]:
+        case "predicate":
+            return {**rest, "type": "noul", "noul": a["probability"]}
+        case "score":
+            return {**rest, **probs, "legend": {str(i): v for i, v in enumerate(q["criteria"])}}
+        case _:
+            return {**rest, **probs}
