@@ -1,4 +1,4 @@
-"""Decision requests and answers across five wire dialects served behind the same gateway."""
+"""Decision requests and answers across six wire dialects served behind the same gateway."""
 
 import json
 
@@ -42,6 +42,8 @@ def wire(monkeypatch):
         finally:
             if endpoint in ("openai", "vllm/openai"):
                 await adapter.client.close()
+            elif endpoint == "ark":
+                await adapter.media.aclose()
             else:
                 await adapter.http.aclose()
         request, body = requests.pop()
@@ -50,6 +52,10 @@ def wire(monkeypatch):
         if endpoint == "gemini":
             assert request.url.path == "/v1beta/decisions"
             assert request.headers["x-goog-api-key"] == "fixture"
+        elif endpoint in ("ark", "ark/systemone"):
+            assert request.url.path == "/api/v1/systemone"
+            assert request.headers["authorization"] == "Bearer fixture"
+            assert request.headers["ark-beta-systemone-api"] == "true"
         else:
             assert request.url.path == ("/v1/systemone" if endpoint in ("systemone", "vllm/systemone") else "/v1/decisions")
             assert request.headers["authorization"] == "Bearer fixture"
@@ -223,11 +229,44 @@ async def test_systemone_state_assets_and_native_media_slots(wire, endpoint, mod
 
 
 @pytest.mark.parametrize("endpoint, model", [
-    ("gemini", "gemini-decision-1"), ("systemone", "jev-preview"), ("vllm/systemone", "clef-omni"),
+    ("gemini", "gemini-decision-1"),
+    ("ark", "doubao-seed-2-1-lite-260915"),
+    ("ark/systemone", "doubao-seed-2-1-lite-260915"),
+    ("systemone", "jev-preview"),
+    ("vllm/systemone", "clef-omni"),
 ])
 async def test_empty_noul_criteria_are_omitted(wire, endpoint, model):
     body, _, _ = await wire(endpoint, model, questions={"guard": Q["guard"] | {"criteria": {}}}, state="x")
     assert body["questions"] == Q
+
+
+@pytest.mark.parametrize("endpoint", ["ark", "ark/systemone", "systemone"])
+async def test_ark_systemone_state_arrays_and_inline_multimodal_parts(wire, endpoint):
+    model = "doubao-seed-2-1-lite-260915"
+    for state, expected in [
+        ("note", "note"),
+        ({"ticket": 1}, {"ticket": 1}),
+        (["a", "b"], ["a", "b"]),
+        ([1, 2], {"state": [1, 2]}),
+        ([{"item": 1}], {"state": [{"item": 1}]}),
+    ]:
+        body, headers, _ = await wire(endpoint, model, state=state)
+        assert body["state"] == expected and headers["ark-beta-systemone-api"] == "true"
+
+    files = [
+        TEXT,
+        IMAGE,
+        ("/a.wav", "audio", "audio/wav", "YQ=="),
+        ("/v.mp4", "video", "video/mp4", "dg=="),
+    ]
+    body, _, _ = await wire(endpoint, model, state=[1, 2], files=files, prefix=1)
+    assert body["state"] == [
+        {"type": "text", "text": TEXT_ITEM},
+        {"type": "text", "text": {"state": [1, 2]}},
+        {"type": "image", "image_url": "data:image/png;base64,aQ=="},
+        {"type": "audio", "audio_url": "data:audio/wav;base64,YQ=="},
+        {"type": "video", "video_url": "data:video/mp4;base64,dg=="},
+    ]
 
 
 async def test_missing_choice_and_score_probabilities(wire):

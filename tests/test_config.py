@@ -11,7 +11,7 @@ import pytest
 import multimodal_mcp.server as server_module
 from multimodal_mcp.catalog import api_notes, prompt_guides
 from multimodal_mcp.config import Config
-from multimodal_mcp.endpoints import api_root, connect, openai, systemone, vllm
+from multimodal_mcp.endpoints import api_root, ark, connect, openai, systemone, vllm
 
 
 def gateway(models: dict) -> Config:
@@ -52,10 +52,15 @@ def test_omni_models_take_chat_completions_capabilities_on_any_endpoint():
                     {"provider": "ark", "model": "doubao-seed-2-1-pro-260915"},
                     {"provider": "gemini", "model": "gemini-3.8-flash"},
                 ],
+                "decision": [
+                    {"provider": "ark", "model": "doubao-seed-2.1-lite"},
+                    {"provider": "ark", "endpoint": "ark/systemone", "model": "doubao-seed-2-1-lite-260915"},
+                ],
             },
         }
     )
     assert [model.capabilities for model in config.models["omni"]] == [["image", "audio"], ["image"], ["image", "audio"]]
+    assert [model.capabilities for model in config.models["decision"]] == [["image", "audio", "video"]] * 2
 
 
 def test_model_names_are_qualified_only_within_a_category():
@@ -143,6 +148,7 @@ def test_provider_sets_endpoint_or_endpoints(provider, error):
         ("systemone", None, None),
         ("systemone", "https://gateway.example.com", "https://gateway.example.com/v1"),
         ("vllm/systemone", None, None),
+        ("ark/systemone", "https://gateway.example.com", "https://gateway.example.com/api/v1"),
         ("vllm/openai", "https://gateway.example.com/custom", "https://gateway.example.com/custom"),
     ],
 )
@@ -150,7 +156,7 @@ def test_api_root_completes_only_a_url_without_a_path(endpoint, base_url, root):
     assert api_root(endpoint, base_url) == root
 
 
-@pytest.mark.parametrize("endpoint", ["systemone", "vllm/systemone"])
+@pytest.mark.parametrize("endpoint", ["systemone", "vllm/systemone", "ark/systemone"])
 def test_systemone_only_serves_decision_models(endpoint):
     with pytest.raises(ValueError, match="serves only decision models"):
         gateway({"image": [{"provider": "gateway", "endpoint": endpoint, "model": "test", "capabilities": []}]})
@@ -171,14 +177,18 @@ async def test_direct_gateway_reuses_client_and_explicit_vllm_defaults_to_localh
     response = {"answers": []} if protocol == "openai" else httpx.Response(200, json={"answers": {}})
     monkeypatch.setattr(gateway_client, "post", AsyncMock(return_value=response))
     args = ({"q": {"type": "noul", "instructions": "Is it present?"}}, {"id": 1}, [], 0, None)
+
+    def vllm_view():
+        return gateway.vllm if protocol == "openai" else gateway.dialects.get("vllm/systemone")
+
     try:
         await gateway.decide(official, *args)
-        assert gateway.vllm is None
+        assert vllm_view() is None
         await gateway.decide("Cloudflare/clef-omni", *args)
-        view = gateway.vllm
+        view = vllm_view()
         assert isinstance(view, adapter) and getattr(view, attr) is gateway_client
         await gateway.decide("LiquidAI/d1-3B", *args)
-        assert gateway.vllm is view
+        assert vllm_view() is view
         assert isinstance(local, adapter) and str(local_client.base_url).rstrip("/") == "http://localhost:8000/v1"
     finally:
         if protocol == "openai":
@@ -187,6 +197,20 @@ async def test_direct_gateway_reuses_client_and_explicit_vllm_defaults_to_localh
         else:
             await gateway_client.aclose()
             await local_client.aclose()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("endpoint, attr", [("systemone", "http"), ("ark", "media")])
+async def test_gateway_sends_doubao_decisions_through_an_ark_view_of_its_client(monkeypatch, endpoint, attr):
+    gateway = connect(endpoint, "https://gateway.invalid", "fixture")
+    client = getattr(gateway, attr)
+    monkeypatch.setattr(client, "post", AsyncMock(return_value=httpx.Response(200, json={"answers": {}})))
+    try:
+        await gateway.decide("doubao-seed-2-1-lite-260915", {"q": {"type": "noul", "instructions": "Is it present?"}}, "x", [], 0, None)
+        view = gateway.dialects["ark/systemone"] if endpoint == "systemone" else gateway.systemone
+        assert isinstance(view, ark.SystemOneEndpoint) and view.http is client
+    finally:
+        await client.aclose()
 
 
 @pytest.mark.anyio

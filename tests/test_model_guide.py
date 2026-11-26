@@ -41,6 +41,7 @@ async def guide(tmp_path, monkeypatch, downloads):
             "providers": {
                 "local": {"endpoint": "openai", "api_key": "fixture", "base_url": "http://127.0.0.1:9"},
                 "minimax": {"endpoint": "minimax", "api_key": "fixture", "base_url": "http://127.0.0.1:9"},
+                "ark": {"endpoint": "ark", "api_key": "fixture", "base_url": "http://127.0.0.1:9"},
                 "decisions": {"endpoints": {e: "http://127.0.0.1:9" for e in ("systemone", "gemini")}, "api_key": "fixture"},
             },
             "models": {
@@ -52,6 +53,7 @@ async def guide(tmp_path, monkeypatch, downloads):
                 "decision": [
                     {"provider": "local", "model": "openai/gpt-6-luna-2026-11-24"},
                     {"provider": "local", "model": "Cloudflare/clef-omni"},
+                    {"provider": "ark", "model": "doubao-seed-2.1-lite"},
                     {"provider": "decisions", "endpoint": "systemone", "model": "typesafe/jev-latest"},
                     {"provider": "decisions", "endpoint": "gemini", "model": "google/gemini-decision-1"},
                 ],
@@ -181,6 +183,7 @@ async def test_self_hosted_guides_match_on_shared_and_explicit_endpoints(endpoin
     ("openai/gpt-6-luna-2026-11-24", "openai-decisions", "decisions.md", "Score against a rubric", ["image"]),
     ("google/gemini-decision-1", "gemini-decisions", "decisions-api.md", "Answers, probabilities, and confidence",
      ["image", "audio", "video", "pdf"]),
+    ("doubao-seed-2.1-lite", "ark-decisions", "decision-model.md", "工作方式", ["image", "audio", "video"]),
     ("typesafe/jev-latest", "system-one", "SKILL.md", "Write the questions", ["image"]),
 ])
 async def test_decision_model_gets_its_api_notes_and_vendor_sections(guide, model, family, reference, heading, capabilities):

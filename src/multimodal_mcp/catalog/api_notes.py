@@ -41,7 +41,7 @@ def model_dialect(endpoint: str, model: str, category: str) -> str:
 def scopes(endpoint: str, model: str, category: str) -> tuple[dict, ...]:
     """Applicable API notes from protocol to dialect to model. The model entry supplies default capabilities."""
     dialect = model_dialect(endpoint, model, category)
-    protocol = dialect.removeprefix("vllm/")
+    protocol = dialect.rpartition("/")[2]
     entry = _entry(dialect, model)
     if dialect == protocol:
         return API_NOTES[protocol], entry

@@ -9,7 +9,7 @@ from pydantic import BaseModel, model_validator
 from .catalog.api_notes import scopes
 
 Category = Literal["image", "asr", "ocr", "tts", "video", "omni", "decision"]
-Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek", "vllm/openai", "systemone", "vllm/systemone"]
+Endpoint = Literal["openai", "minimax", "ark", "gemini", "deepseek", "vllm/openai", "systemone", "vllm/systemone", "ark/systemone"]
 
 CAPABILITIES: dict[str, set[str]] = {
     "image": {"generate", "edit", "reference", "mask"},
@@ -99,9 +99,9 @@ class Config(BaseModel):
                         f"models.{category}[{index}].endpoint: name one of provider {model.provider!r}'s endpoints: "
                         f"{', '.join(provider.endpoints)}"
                     )
-                if category == "decision" and model.endpoint not in {"openai", "gemini", "vllm/openai", "systemone", "vllm/systemone"}:
-                    raise ValueError(f"models.decision[{index}].endpoint: decision models need an openai, gemini, vllm/openai, systemone or vllm/systemone endpoint")
-                if model.endpoint in {"systemone", "vllm/systemone"} and category != "decision":
+                if category == "decision" and model.endpoint not in {"openai", "gemini", "ark", "vllm/openai", "systemone", "vllm/systemone", "ark/systemone"}:
+                    raise ValueError(f"models.decision[{index}].endpoint: decision models need an openai, gemini, ark, vllm/openai, systemone, vllm/systemone or ark/systemone endpoint")
+                if model.endpoint in {"systemone", "vllm/systemone", "ark/systemone"} and category != "decision":
                     raise ValueError(f"models.{category}[{index}].endpoint: {model.endpoint} serves only decision models")
                 if model.capabilities is None:
                     model.capabilities = scopes(model.endpoint, model.model, category)[-1].get("capabilities")

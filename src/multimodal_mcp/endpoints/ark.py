@@ -1,14 +1,18 @@
-"""Volcengine Ark: Seedream images and Seedance video tasks, plus Doubao speech (TTS over HTTP, ASR over WebSocket).
+"""Volcengine Ark: Seedream images, Seedance video tasks, Doubao speech (TTS over HTTP, ASR over WebSocket) and the
+System One decision route.
 
 base_url is the API root including any plan prefix. Images and video append /images/generations or
-/contents/generations/tasks; speech appends /tts/unidirectional or /sauc/bigmodel_nostream.
+/contents/generations/tasks; speech appends /tts/unidirectional or /sauc/bigmodel_nostream. Decisions post to
+/systemone at the System One root beside it, where a trailing /api/v3 becomes /api/v1.
 """
 
 import base64
 import gzip
 import json
+import re
 import struct
 import uuid
+from typing import Any
 
 import httpx
 import websockets
@@ -21,11 +25,13 @@ from . import (
     media_content,
     merge,
     pcm,
+    systemone,
     unsupported,
 )
 
 MEDIA_URL = "https://ark.cn-beijing.volces.com/api/v3"
 SPEECH_URL = "https://openspeech.bytedance.com/api/v3"
+SYSTEMONE_URL = "https://ark.cn-beijing.volces.com/api/v1"
 # Speech APIs select the model with X-Api-Resource-Id; other model names are sent as the resource ID itself.
 RESOURCES = {"doubao-seed-tts-2.0": "seed-tts-2.0", "doubao-seed-asr-2.0": "volc.seedasr.sauc.duration"}
 STATUS = {"succeeded": "completed", "cancelled": "failed", "expired": "failed"}
@@ -58,6 +64,9 @@ def _parse(message: bytes) -> tuple[bool, dict]:
 
 
 class Endpoint:
+    # A view of the media client on the System One route, made on first use.
+    systemone: "SystemOneEndpoint | None" = None
+
     def __init__(self, base_url: str | None, api_key: str):
         self.api_key = api_key
         self.speech_url = base_url or SPEECH_URL
@@ -195,3 +204,38 @@ class Endpoint:
         status = STATUS.get(status, status)
         data = await download(job["content"]["video_url"]) if status == "completed" else None
         return job, status, data, job.get("output_format") or "mp4"
+
+    async def decide(self, model, questions, state, files, prefix, options):
+        if self.systemone is None:
+            self.systemone = SystemOneEndpoint.__new__(SystemOneEndpoint)
+            self.systemone.http = self.media
+            root = re.sub(r"/api/v3$", "/api/v1", str(self.media.base_url).rstrip("/"))
+            self.systemone.path = root + SystemOneEndpoint.path
+        return await self.systemone.decide(model, questions, state, files, prefix, options)
+
+
+class SystemOneEndpoint(systemone.Endpoint):
+    """Ark's /systemone route, whose state takes a string, an object, an array of strings, or text and media parts.
+    Other state is wrapped in an object; files are sent as parts, media inline as base64."""
+
+    def __init__(self, base_url: str | None, api_key: str):
+        super().__init__(base_url or SYSTEMONE_URL, api_key)
+
+    def _subject(self, state: Any, ordered: list[dict | systemone.DecisionFile]) -> dict:
+        if not ordered:
+            if isinstance(state, str | dict) or isinstance(state, list) and all(isinstance(v, str) for v in state):
+                return {"state": state}
+            return {"state": {"state": state}}
+        parts = []
+        for item in ordered:
+            if isinstance(item, dict):
+                parts.append({"type": "text", "text": item})
+            else:
+                _, kind, mime, data = item
+                if kind not in ("image", "audio", "video"):
+                    raise ValueError(f"Ark /systemone does not accept {kind} files")
+                parts.append({"type": kind, f"{kind}_url": f"data:{mime};base64,{data}"})
+        return {"state": parts}
+
+    def _headers(self, subject: dict) -> dict:
+        return {"ark-beta-systemone-api": "true"}

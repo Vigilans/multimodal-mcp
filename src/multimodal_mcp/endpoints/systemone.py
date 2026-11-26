@@ -18,12 +18,15 @@ BASE_URL = "https://api.typesafe.ai/v1"
 
 
 class Endpoint:
-    vllm: "Endpoint | None" = None
+    # The decision route, relative to the client's base URL or absolute.
+    path = "/systemone"
 
     def __init__(self, base_url: str | None, api_key: str):
         self.http = httpx.AsyncClient(
             base_url=base_url or BASE_URL, headers={"Authorization": f"Bearer {api_key}"}, timeout=600,
         )
+        # A shared gateway's views of its client in other decision dialects, made on first use.
+        self.dialects: dict[str, Endpoint] = {}
 
     def _subject(self, state: Any, ordered: list[dict | DecisionFile]) -> dict:
         if not ordered:
@@ -43,18 +46,20 @@ class Endpoint:
             parts.append({"file": path, "image": ref})
         return {"state": parts, **({"assets": assets} if assets else {})}
 
+    def _headers(self, subject: dict) -> dict:
+        return {"TypeSafe-Danger-Zone-Images": "true"} if "assets" in subject else {}
+
     async def decide(self, model, questions, state, files, prefix, options):
-        if type(self) is Endpoint and decision_dialect("systemone", model) == "vllm/systemone":
-            if self.vllm is None:
-                cls = endpoint_class("vllm/systemone")
-                self.vllm = cls.__new__(cls)
-                self.vllm.http = self.http
-            return await self.vllm.decide(model, questions, state, files, prefix, options)
+        if type(self) is Endpoint and (dialect := decision_dialect("systemone", model)) != "systemone":
+            if dialect not in self.dialects:
+                cls = endpoint_class(dialect)
+                self.dialects[dialect] = cls.__new__(cls)
+                self.dialects[dialect].http = self.http
+            return await self.dialects[dialect].decide(model, questions, state, files, prefix, options)
         subject = self._subject(state, items(state, files, prefix) if files else [])
-        headers = {"TypeSafe-Danger-Zone-Images": "true"} if "assets" in subject else {}
         wire = {key: wire_question(question) for key, question in questions.items()}
         body = request(model, wire, subject, options)
-        return check(await self.http.post("/systemone", json=body, headers=headers)).json()
+        return check(await self.http.post(self.path, json=body, headers=self._headers(subject))).json()
 
 
 def file_type(path: str) -> tuple[str, str | None]:

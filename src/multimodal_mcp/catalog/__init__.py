@@ -23,6 +23,8 @@ def decision_dialect(endpoint: str, model: str) -> str:
     name = DATE.sub("", notes_name(model))
     if endpoint == "openai" and (not name.startswith("gpt-") or name.startswith("gpt-oss")):
         return "vllm/openai"
+    if endpoint == "ark" or endpoint == "systemone" and name.startswith("doubao-"):
+        return "ark/systemone"
     if endpoint == "systemone" and not name.startswith("jev-"):
         return "vllm/systemone"
     return endpoint

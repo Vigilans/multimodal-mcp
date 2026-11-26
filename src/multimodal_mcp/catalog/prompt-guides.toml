@@ -273,6 +273,18 @@ files = [
   { name = "decisions-api.md", kind = "guide", url = "https://aistudio.google.com/docs/decisions-api.md" },
 ]
 
+[ark-decisions]
+category = "decision"
+models = ["doubao-*"]
+include = ["system-one"]
+notes = '''
+decision-model.md is published in Chinese only. Read "工作方式" and the subsection of "典型场景" for the judgment: "是非判断", "分类选择" or "评分判断". With media files add "多模态输入", for several questions "同一请求传入多个问题", and for thresholds "组合使用评估结果".
+Put shared facts and files in state or files and keep rules in questions; for an open-world choice, either include a fallback option as decision-model.md suggests or pair the choice with a companion noul gate from companion-noul.md.
+'''
+files = [
+  { name = "decision-model.md", kind = "guide", url = "https://ark.volcengine.com/region:cn-beijing/docs/decision-model.md" },
+]
+
 [system-one]
 category = "decision"
 models = ["*"]

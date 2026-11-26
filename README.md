@@ -223,25 +223,26 @@ An endpoint is an API protocol the server speaks, such as OpenAI's or Ark's. Eac
 
 A provider's `endpoint` applies to all its models, and a model can name a different one with its own `endpoint`, so one gateway can serve several endpoints under one `base_url`. A gateway whose endpoints sit under different API roots sets `endpoints` instead of `endpoint` and `base_url`: each key is an endpoint, each value is that endpoint's `base_url`, and every model on the gateway names its `endpoint`.
 
-A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. The `vllm/openai`, `systemone` and `vllm/systemone` endpoints also use `.../v1`. A `base_url` with a path is used as given.
+A `base_url` without a path gets the path of the endpoint's default `base_url`, so `https://gateway.example.com` becomes `.../v1` for `openai`, `.../v1beta` for `gemini` and `.../api/v3` for `ark`. The `vllm/openai`, `systemone` and `vllm/systemone` endpoints also use `.../v1`, and `ark/systemone` uses `.../api/v1`. A `base_url` with a path is used as given.
 
 | Endpoint | Default `base_url` | Image | Video | TTS | ASR | OCR | Decision |
 |---|---|---|---|---|---|---|---|
 | `openai` | `https://api.openai.com/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | | `/decisions` |
 | `gemini` | `https://generativelanguage.googleapis.com/v1beta` | `/interactions` | `/interactions`, background | `/interactions`, `/voices` | `/interactions` | | `/decisions` |
 | `minimax` | `https://api.minimaxi.com` | `/v1/image_generation` (references are portrait subjects) | `/v2/video_generation` | `/v1/t2a_v2`, `/v1/voice_design` | `/v1/speech_to_text` | | |
-| `ark` | `https://ark.cn-beijing.volces.com/api/v3` for image and video, `https://openspeech.bytedance.com/api/v3` for speech | `/images/generations` | `/contents/generations/tasks` | `/tts/unidirectional` | `/sauc/bigmodel_nostream` WebSocket | | |
+| `ark` | `https://ark.cn-beijing.volces.com/api/v3` for image and video, `https://openspeech.bytedance.com/api/v3` for speech, `https://ark.cn-beijing.volces.com/api/v1` for decisions | `/images/generations` | `/contents/generations/tasks` | `/tts/unidirectional` | `/sauc/bigmodel_nostream` WebSocket | | `/systemone` |
 | `deepseek` | `https://api.deepseek.com` | | | `/v1/tools/tts` | `/v1/tools/asr` | `/v1/tools/ocr` | |
 | `vllm/openai` | `http://localhost:8000/v1` | `/images/generations`, `/images/edits` | `/videos`, multipart | `/audio/speech` | `/audio/transcriptions` | | `/decisions` |
 | `systemone` | `https://api.typesafe.ai/v1` | | | | | | `/systemone` |
 | `vllm/systemone` | `http://localhost:8000/v1` | | | | | | `/systemone` |
+| `ark/systemone` | `https://ark.cn-beijing.volces.com/api/v1` | | | | | | `/systemone` |
 
-Omni models use chat completions on `openai` or `vllm/openai`. `ark` and `deepseek` ASR decode audio with `ffmpeg` from `PATH`, downloaded once with `static-ffmpeg` when `PATH` lacks it, the same copy omni agents use.
+Omni models use OpenAI-compatible chat completions on every endpoint except `systemone`, `vllm/systemone` and `ark/systemone`: at the API root on `openai`, `vllm/openai` and `ark`, at `/openai` below it on `gemini`, and at `/v1` on `deepseek` and `minimax`. Their default capabilities come from the `vllm/openai` API notes for models listed there, otherwise from the `openai` ones. `ark` and `deepseek` ASR decode audio with `ffmpeg` from `PATH`, downloaded once with `static-ffmpeg` when `PATH` lacks it, the same copy omni agents use.
 
-- **Volcengine Ark**: An `ark` `base_url` replaces both default roots (media and speech), so a provider with separate image/video and speech roots needs one provider entry per root. Include any plan prefix, such as `.../api/plan/v3` for Agent Plan images and video and `.../api/v3/plan` for Agent Plan speech. Ark speech models select their service with `X-Api-Resource-Id`: `doubao-seed-tts-2.0` and `doubao-seed-asr-2.0` map to `seed-tts-2.0` and `volc.seedasr.sauc.duration`; any other model name is sent as the resource ID.
+- **Volcengine Ark**: An `ark` `base_url` replaces both default roots (media and speech), so a provider with separate image/video and speech roots needs one provider entry per root. Decisions post to the `ark/systemone` route beside the `base_url`, with a trailing `/api/v3` replaced by `/api/v1`. Include any plan prefix, such as `.../api/plan/v3` for Agent Plan images and video and `.../api/v3/plan` for Agent Plan speech. Ark speech models select their service with `X-Api-Resource-Id`: `doubao-seed-tts-2.0` and `doubao-seed-asr-2.0` map to `seed-tts-2.0` and `volc.seedasr.sauc.duration`; any other model name is sent as the resource ID.
 - **DeepSeek**: DeepSeek's speech and OCR requests name no model; configure them as `deepseek-tts`, `deepseek-asr` and `deepseek-ocr`, which take their capabilities from the API notes.
 - **Video media inputs**: `minimax` and `ark` video inputs pass URLs, `data:` URIs and asset URIs such as `asset://ID` through unchanged and inline local files as base64. Ark accepts reference videos only as public URLs or `asset://` IDs.
-- **vLLM and System One**: On shared gateways, `openai` uses native Decisions for `gpt-*` except `gpt-oss*`, `systemone` uses TypeSafe for `jev-*`, and other decision models use the corresponding vLLM format.
+- **vLLM and System One**: On shared gateways, `openai` uses native Decisions for `gpt-*` except `gpt-oss*`, `systemone` uses TypeSafe for `jev-*` and the `ark/systemone` format for `doubao-*`, and other decision models use the corresponding vLLM format.
 
 ## Development
 

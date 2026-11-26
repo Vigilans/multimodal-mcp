@@ -10,8 +10,9 @@
 # lists its own.
 # A configured model takes the first entry whose <name> or an alias matches it as a glob, ignoring case and anything
 # up to the last "/", with or without a trailing date version (-YYMMDD or -YYYY-MM-DD).
-# Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Decision notes follow the model's
-# decision dialect. Each vLLM table inherits the base protocol's tool notes.
+# Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Omni models use vllm/openai when
+# listed there and openai otherwise. Decision notes follow the model's decision dialect. Each <vendor>/<protocol>
+# table inherits the protocol's tool notes.
 # Notes are keyed by a tool, or by a category when shared across that category's tools. Each note's comment, and the
 # comment on capabilities, gives its source: a doc URL and section, source code at a pinned version, or the observed error.
 
@@ -457,3 +458,13 @@ capabilities = ["image", "video"]  # https://github.com/Vigilans/vllm/blob/f1a80
 decision = [
   "Video is sampled at 2 fps, up to 32 frames. Each question gets a separate read. Media are shared across questions in the request.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0
 ]
+
+["ark/systemone"]
+decision = [
+  "128K context across state and questions, 1-255 options per choice and 1-10 levels per score. noul is the probability of yes and omits confidence.",  # https://ark.volcengine.com/region:cn-beijing/docs/system-one-api.md §questions, §answers
+  "Requests are capped at 64 MB and local media are sent inline as base64: images up to 10 MB, 196-36,000,000 pixels and aspect ratio within 1:150-150:1; mp4, avi or mov video up to 50 MB (sampled at 1 fps by default); wav, mp3, aac or m4a audio up to 25 MB and 120 minutes.",  # https://ark.volcengine.com/region:cn-beijing/docs/image-understanding.md §输入限制; https://ark.volcengine.com/region:cn-beijing/docs/video-understanding.md §输入限制; https://ark.volcengine.com/region:cn-beijing/docs/audio-understanding.md §输入限制
+]
+
+["ark/systemone".models.doubao-seed-2-1-lite]
+aliases = ["doubao-seed-2.1-lite"]  # https://ark.volcengine.com/region:cn-beijing/docs/agent-plan-personal-plan-overview.md
+capabilities = ["image", "audio", "video"]  # https://ark.volcengine.com/region:cn-beijing/docs/system-one-api.md §state: text, image, video, audio
