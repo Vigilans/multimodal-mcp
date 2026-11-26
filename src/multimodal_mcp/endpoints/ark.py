@@ -194,4 +194,4 @@ class Endpoint:
         status = job.get("status", "queued")
         status = STATUS.get(status, status)
         data = await download(job["content"]["video_url"]) if status == "completed" else None
-        return job, status, data
+        return job, status, data, job.get("output_format") or "mp4"

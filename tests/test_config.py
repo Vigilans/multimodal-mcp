@@ -224,6 +224,57 @@ def test_seedream_5_5_resolves_ark_capabilities_notes_and_prompt_guide(model):
     assert prompt_guides.family("image", model) == "seedream"
 
 
+@pytest.mark.parametrize(
+    ("model", "family", "expected"),
+    [
+        ("doubao-seedance-2-0-260128", "seedance-2-0", "1080p or 4k"),
+        ("doubao-seedance-2.0-fast", "seedance-2-0", "1080p and 4k are unsupported"),
+        ("doubao-seedance-2-0-mini-260615", "seedance-2-0", "1080p and 4k are unsupported"),
+        ("doubao-seedance-2.5", "seedance-2-5", "Draft mode"),
+        ("doubao-seedance-2-5-flash-261115", "seedance-2-5", "1080p, 4k and draft mode are unsupported"),
+        ("doubao-seedance-2.5-flash", "seedance-2-5", "up to 10 images"),
+    ],
+)
+def test_seedance_models_resolve_ark_capabilities_notes_and_prompt_guide(model, family, expected):
+    config = gateway({"video": [{"provider": "gateway", "endpoint": "ark", "model": model}]})
+    assert config.models["video"][0].capabilities == ["text", "frames", "reference"]
+    tables = api_notes.scopes("ark", model, "video")
+    assert "return_last_frame" in " ".join(tables[0]["generate_video"])
+    assert expected in " ".join(tables[-1]["generate_video"])
+    assert prompt_guides.family("video", model) == family
+
+
+@pytest.mark.anyio
+async def test_ark_get_video_returns_output_format_suffix(monkeypatch):
+    import multimodal_mcp.endpoints.ark as ark_module
+
+    ark = connect("ark", "https://gateway.invalid", "fixture")
+    monkeypatch.setattr(ark_module, "download", AsyncMock(return_value=b"movdata"))
+    monkeypatch.setattr(
+        ark.media,
+        "get",
+        AsyncMock(
+            side_effect=[
+                httpx.Response(
+                    200,
+                    json={"status": "succeeded", "output_format": "mov", "content": {"video_url": "https://cdn.invalid/a.mov"}},
+                ),
+                httpx.Response(
+                    200,
+                    json={"status": "succeeded", "content": {"video_url": "https://cdn.invalid/a.mp4"}},
+                ),
+            ]
+        ),
+    )
+    try:
+        _, status1, data1, suffix1 = await ark.get_video("doubao-seedance-2-5-260628", "task-1")
+        _, status2, data2, suffix2 = await ark.get_video("doubao-seedance-2-5-260628", "task-2")
+        assert (status1, data1, suffix1) == ("completed", b"movdata", "mov")
+        assert (status2, data2, suffix2) == ("completed", b"movdata", "mp4")
+    finally:
+        await ark.media.aclose()
+
+
 @pytest.mark.anyio
 async def test_ark_image_infers_png_suffix_when_output_format_is_omitted(monkeypatch):
     ark = connect("ark", "https://gateway.invalid", "fixture")

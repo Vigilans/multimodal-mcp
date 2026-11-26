@@ -101,7 +101,7 @@ async def test_tool_calls_validate_against_output_schema_and_preserve_provider_e
         synthesize=AsyncMock(return_value=(b"mp3", "mp3", {"segments": [], "words": []})),
         design_voice=AsyncMock(return_value=("voice_1", b"mp3", "mp3")),
         generate_video=AsyncMock(return_value={"id": "vid_1", "status": "queued", "provider_meta": {"tier": "pro"}}),
-        get_video=AsyncMock(return_value=({"id": "vid_1", "status": "completed", "extra": 1}, "completed", b"mp4")),
+        get_video=AsyncMock(return_value=({"id": "vid_1", "status": "completed", "extra": 1}, "completed", b"mp4", "mp4")),
         decide=AsyncMock(
             return_value={
                 "id": "dec_1",

@@ -644,12 +644,12 @@ def build(config: Config) -> FastMCP:
             when failed, the job carries the provider's error.
             """
             video_model = models["video"][model]
-            job, status, data = await endpoints[video_model.provider, video_model.endpoint].get_video(
+            job, status, data, suffix = await endpoints[video_model.provider, video_model.endpoint].get_video(
                 video_model.model, video_id
             )
             result = {"status": status, "job": job}
             if data is not None:
-                path = _output("video", model, "mp4", output_path)
+                path = _output("video", model, suffix, output_path)
                 path.write_bytes(data)
                 result["path"] = str(path)
             return result

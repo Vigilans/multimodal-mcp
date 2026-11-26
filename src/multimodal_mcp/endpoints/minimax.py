@@ -128,4 +128,4 @@ class Endpoint:
         task = job.get("task") or {}
         status = STATUS.get(task.get("status"), task.get("status"))
         data = await download(task["content"]["url"]) if status == "completed" else None
-        return job, status, data
+        return job, status, data, "mp4"

@@ -125,7 +125,7 @@ class Endpoint:
             data = await self.client.get(
                 f"/videos/{video_id}/content", cast_to=bytes, options={"headers": {"Accept": "application/binary"}}
             )
-        return job, status, data
+        return job, status, data, "mp4"
 
     async def decide(self, model, questions, state, files, prefix, options):
         adapter = self._adapter(model, "decision")

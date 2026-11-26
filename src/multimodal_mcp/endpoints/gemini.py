@@ -139,9 +139,11 @@ class Endpoint:
         interaction = check(await self.http.get(f"/interactions/{video_id}")).json()
         status = STATUS.get(interaction.get("status"), interaction.get("status"))
         data = None
+        ext = "mp4"
         if status == "completed":
-            data = base64.b64decode(_outputs(interaction, "video")[-1]["data"])
-        return _summary(interaction), status, data
+            video = _outputs(interaction, "video")[-1]
+            data, ext = base64.b64decode(video["data"]), suffix(video.get("mime_type"), "mp4")
+        return _summary(interaction), status, data, ext
 
     async def decide(self, model, questions, state, files, prefix, options):
         if files:
