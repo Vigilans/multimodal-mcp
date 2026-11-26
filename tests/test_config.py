@@ -44,6 +44,21 @@ def test_omni_model_needs_openai_endpoint():
         gateway({"omni": [{"provider": "gateway", "endpoint": "ark", "model": "fixture-omni", "capabilities": []}]})
 
 
+def test_model_names_are_qualified_only_within_a_category():
+    providers = {"openai": {"endpoint": "openai", "api_key": "fixture"}, "gateway": {"endpoint": "openai", "api_key": "fixture"}}
+    clef = {"provider": "openai", "model": "Cloudflare/clef-omni"}
+    config = Config.model_validate(
+        {"providers": providers, "models": {"omni": [clef, clef | {"provider": "gateway"}], "decision": [clef]}}
+    )
+    named = config.named()
+    assert list(named["omni"]) == ["openai/Cloudflare/clef-omni", "gateway/Cloudflare/clef-omni"]
+    assert list(named["decision"]) == ["Cloudflare/clef-omni"]
+    with pytest.raises(ValueError, match="name one of Cloudflare/clef-omni"):
+        Config.model_validate(
+            {"providers": providers, "models": {"decision": [clef]}, "defaults": {"decision": "openai/Cloudflare/clef-omni"}}
+        )
+
+
 def test_server_connects_once_per_provider_and_endpoint(monkeypatch):
     calls = []
     monkeypatch.setattr(server_module, "connect", lambda endpoint, base_url, key: calls.append((endpoint, base_url)))

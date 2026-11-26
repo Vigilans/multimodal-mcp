@@ -103,11 +103,8 @@ def build(config: Config) -> FastMCP:
         for name, endpoint in routes
     }
 
-    named = config.named()
     # Each category's models by name, in configuration order.
-    models = {
-        category: {name: model for name, (kind, model) in named.items() if kind == category} for category in config.models
-    }
+    models = config.named()
 
     def capable(category: str, needed: set[str]) -> list[str]:
         return [name for name, model in models.get(category, {}).items() if needed <= set(model.capabilities)]
@@ -180,17 +177,19 @@ def build(config: Config) -> FastMCP:
         """List the configured models and category defaults, for choosing a model.
 
         Each model has its name to pass as model (the provider's model ID, or <provider>/<model ID> when several
-        providers serve the same model ID), its category, the user's description and its capabilities. Capabilities
-        name the calls a model can serve. image: generate, edit, reference (generate_image with references), mask; asr:
-        text, segment and word (timestamp granularities), speaker, hotwords; ocr: text, layout (labeled blocks with
-        positions); tts: voice (preset or registered voice IDs), reference (reference_audio), timestamps, design
-        (voice_design); video: text, frames (first_frame or last_frame), reference (reference media); omni: image,
-        audio (the media the model reads); decision: image, audio, video, pdf (file inputs beyond text and JSON).
+        providers serve the same model ID in a category), its category, the user's description and its capabilities.
+        Capabilities name the calls a model can serve. image: generate, edit, reference (generate_image with
+        references), mask; asr: text, segment and word (timestamp granularities), speaker, hotwords; ocr: text, layout
+        (labeled blocks with positions); tts: voice (preset or registered voice IDs), reference (reference_audio),
+        timestamps, design (voice_design); video: text, frames (first_frame or last_frame), reference (reference media);
+        omni: image, audio (the media the model reads); decision: image, audio, video, pdf (file inputs beyond text and
+        JSON).
         """
         return {
             "models": [
                 listing(kind, name, item)
-                for name, (kind, item) in named.items()
+                for kind, named in models.items()
+                for name, item in named.items()
                 if category in (None, kind) and capability in (None, *item.capabilities)
             ],
             "defaults": config.defaults,
@@ -203,6 +202,10 @@ def build(config: Config) -> FastMCP:
             Literal["zh", "en"],
             Field(description="zh when the conversation is mainly in Chinese, else en; selects the edition of references published in both."),
         ],
+        category: Annotated[
+            Category | None,
+            Field(description="The model's category, needed when its name is configured in several categories."),
+        ] = None,
         update: Annotated[
             bool,
             Field(description="Download the reference files again when the user asks to refresh them; a failed download keeps the existing file."),
@@ -231,9 +234,16 @@ def build(config: Config) -> FastMCP:
         before the next heading at the same or a higher level. A parent heading's opening runs to its first
         subheading, and a named field or line runs to the end anchor the notes give. Read only those ranges.
         """
-        if model not in named:
-            raise ValueError(f"unknown model {model!r}; models: {', '.join(named)}")
-        category, item = named[model]
+        kinds = [kind for kind, named in models.items() if model in named]
+        if not kinds:
+            known = dict.fromkeys(name for named in models.values() for name in named)
+            raise ValueError(f"unknown model {model!r}; models: {', '.join(known)}")
+        if category is None and len(kinds) > 1:
+            raise ValueError(f"{model} is configured in {', '.join(kinds)}; pass its category")
+        if category not in (None, *kinds):
+            raise ValueError(f"no {category} model is named {model}; it is configured in {', '.join(kinds)}")
+        category = category or kinds[0]
+        item = models[category][model]
         result = listing(category, model, item)
         if api_notes:
             result["api_notes"] = model_notes(category, item)

@@ -71,16 +71,18 @@ class Config(BaseModel):
     models: dict[Category, list[Model]] = {}
     defaults: dict[Category, str] = {}
 
-    def named(self) -> dict[str, tuple[Category, Model]]:
-        """Each model under its name: the model ID, or <provider>/<model> when several entries share the model ID."""
-        counts = Counter(model.model for models in self.models.values() for model in models)
-        named: dict[str, tuple[Category, Model]] = {}
+    def named(self) -> dict[Category, dict[str, Model]]:
+        """Each category's models under their names: the model ID, or <provider>/<model> when several entries of the
+        category share the model ID."""
+        named: dict[Category, dict[str, Model]] = {}
         for category, models in self.models.items():
+            counts = Counter(model.model for model in models)
+            named[category] = {}
             for model in models:
                 name = model.model if counts[model.model] == 1 else f"{model.provider}/{model.model}"
-                if name in named:
+                if name in named[category]:
                     raise ValueError(f"models.{category}: {name} is configured twice")
-                named[name] = (category, model)
+                named[category][name] = model
         return named
 
     @model_validator(mode="after")
@@ -115,8 +117,10 @@ class Config(BaseModel):
                     raise ValueError(f"models.{category}[{index}].capabilities: unknown {sorted(unknown)}")
         named = self.named()
         for category, name in self.defaults.items():
-            if name not in named or named[name][0] != category:
-                shared = [other for other, (kind, model) in named.items() if kind == category and model.model == name]
+            models = named.get(category, {})
+            if name not in models:
+                # A default may give the model ID bare or as <provider>/<model>; hint the names the category uses.
+                shared = [other for other, model in models.items() if name in (model.model, f"{model.provider}/{model.model}")]
                 hint = f"; name one of {', '.join(shared)}" if shared else ""
                 raise ValueError(f"defaults.{category}: unknown model {name!r}{hint}")
         return self

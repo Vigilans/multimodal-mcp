@@ -194,6 +194,26 @@ async def test_decision_model_gets_its_api_notes_and_vendor_sections(guide, mode
 
 
 @pytest.mark.anyio
+async def test_a_model_name_in_two_categories_needs_its_category(monkeypatch, tmp_path):
+    monkeypatch.setattr(server_module, "CACHE_DIR", tmp_path / "cache")
+    clef = {"provider": "local", "model": "Cloudflare/clef-omni"}
+    config = Config.model_validate(
+        {
+            "providers": {"local": {"endpoint": "openai", "api_key": "fixture", "base_url": "http://127.0.0.1:9"}},
+            "models": {"omni": [clef], "decision": [clef]},
+        }
+    )
+    async with Client(server_module.build(config)) as client:
+        omni = (await client.call_tool("get_model_guide", {"model": clef["model"], "lang": "en", "category": "omni"})).structured_content
+        assert omni["category"] == "omni" and omni["capabilities"] == ["image"]
+        assert "prompt_guide" not in omni and omni["api_notes"] == {}
+        with pytest.raises(Exception, match="configured in omni, decision; pass its category"):
+            await client.call_tool("get_model_guide", {"model": clef["model"], "lang": "en"})
+        with pytest.raises(Exception, match="no image model is named Cloudflare/clef-omni; it is configured in omni, decision"):
+            await client.call_tool("get_model_guide", {"model": clef["model"], "lang": "en", "category": "image"})
+
+
+@pytest.mark.anyio
 async def test_decision_families_share_cached_scenario_guides(guide, downloads, tmp_path):
     directory = tmp_path / "cache" / "references"
     names = ["SKILL.md", "reranking.md", "companion-noul.md", "citation-check.md", "confidence.md"]
