@@ -326,6 +326,26 @@ capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §I
 [openai.models."gemini-*-argon"]
 capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §Image understanding (image_url), §Audio understanding (input_audio)
 
+[openai.models."gpt-audio*"]
+aliases = ["gpt-4o-audio-preview", "gpt-4o-mini-audio-preview"]
+capabilities = ["audio"]  # https://developers.openai.com/api/docs/models/gpt-audio-1.5; https://developers.openai.com/api/docs/guides/audio-chat-completions §input_audio
+
+[openai.models.doubao-seed-2-1-lite]
+aliases = ["doubao-seed-2.1-lite"]  # https://ark.volcengine.com/region:cn-beijing/docs/agent-plan-personal-plan-overview.md
+capabilities = ["image", "audio"]  # https://ark.volcengine.com/region:cn-beijing/docs/image-understanding.md §Chat Completions API; https://ark.volcengine.com/region:cn-beijing/docs/audio-understanding.md §Chat Completions
+
+[openai.models.doubao-seed-2-0-lite]
+aliases = ["doubao-seed-2.0-lite"]
+capabilities = ["image", "audio"]  # https://ark.volcengine.com/region:cn-beijing/docs/model-list.md; https://ark.volcengine.com/region:cn-beijing/docs/audio-understanding.md §推荐模型
+
+[openai.models.doubao-seed-2-0-mini]
+aliases = ["doubao-seed-2.0-mini"]  # https://ark.volcengine.com/region:cn-beijing/docs/agent-plan-personal-plan-overview.md
+capabilities = ["image", "audio"]  # https://ark.volcengine.com/region:cn-beijing/docs/model-list.md; https://ark.volcengine.com/region:cn-beijing/docs/audio-understanding.md §推荐模型
+
+[openai.models."doubao-seed-2-*-pro"]
+aliases = ["doubao-seed-2.*-pro", "doubao-seed-2-*-turbo", "doubao-seed-2.*-turbo"]  # https://ark.volcengine.com/region:cn-beijing/docs/agent-plan-personal-plan-overview.md
+capabilities = ["image"]  # https://ark.volcengine.com/region:cn-beijing/docs/model-list.md: visual understanding without audio
+
 [openai.models."gpt-*-luna*"]
 aliases = ["gpt-luna-*"]
 capabilities = ["image"]  # https://developers.openai.com/api/reference/resources/decisions/methods/create.md §input, user message parts

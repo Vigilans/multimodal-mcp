@@ -44,7 +44,7 @@ from pydantic_ai_harness.subagents import (
 )
 
 from ..config import Model, Provider
-from ..endpoints import api_root, ffmpeg_path, vllm
+from ..endpoints import api_root, ark, deepseek, ffmpeg_path, gemini, minimax, vllm
 from .media import AudioFiles
 from .workspace import GitBashWorkspace
 
@@ -57,6 +57,25 @@ PAGE = 20
 RESULT_CHARS = 4000
 # Statuses of a settled run by its Harness outcome; any other outcome is failed.
 SETTLED = {"ok": "completed", "cancelled": "cancelled"}
+# Each endpoint's official API root, None for the OpenAI SDK's, and the path below an API root where the endpoint
+# serves OpenAI chat completions.
+CHAT = {
+    "openai": (None, ""),
+    "vllm/openai": (vllm.BASE_URL, ""),
+    "ark": (ark.MEDIA_URL, ""),
+    "gemini": (gemini.BASE_URL, "/openai"),
+    "deepseek": (deepseek.BASE_URL, "/v1"),
+    "minimax": (minimax.BASE_URL, "/v1"),
+}
+
+
+def chat_root(endpoint: str, base_url: str | None) -> str | None:
+    """The root of the endpoint's chat completions at base_url: its API root, with the chat path unless it ends with it."""
+    official, path = CHAT[endpoint]
+    root = api_root(endpoint, base_url) or official
+    if root is None or root.rstrip("/").endswith(path):
+        return root
+    return root.rstrip("/") + path
 
 
 class Run(AbstractCapability[Any]):
@@ -175,9 +194,7 @@ class OmniAgents:
             "supports_image_input": "image" in model.capabilities,
             "supports_audio_file_input": "audio" in model.capabilities,
         }
-        root = api_root(model.endpoint, provider.url(model.endpoint))
-        if root is None and model.endpoint == "vllm/openai":
-            root = vllm.BASE_URL
+        root = chat_root(model.endpoint, provider.url(model.endpoint))
         provider = OpenAIProvider(base_url=root, api_key=provider.key())
         return Agent(
             OpenAIChatModel(model.model, provider=provider, profile=profile),

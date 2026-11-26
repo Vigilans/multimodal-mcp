@@ -39,9 +39,23 @@ def test_model_endpoint_defaults_to_provider_and_override_selects_its_capabiliti
     assert seedream.capabilities == ["generate", "edit", "reference"]
 
 
-def test_omni_model_needs_openai_endpoint():
-    with pytest.raises(ValueError, match=r"models\.omni\[0\]\.endpoint"):
-        gateway({"omni": [{"provider": "gateway", "endpoint": "ark", "model": "fixture-omni", "capabilities": []}]})
+def test_omni_models_take_chat_completions_capabilities_on_any_endpoint():
+    config = Config.model_validate(
+        {
+            "providers": {
+                "ark": {"endpoint": "ark", "api_key": "fixture"},
+                "gemini": {"endpoint": "gemini", "api_key": "fixture"},
+            },
+            "models": {
+                "omni": [
+                    {"provider": "ark", "model": "doubao-seed-2.1-lite"},
+                    {"provider": "ark", "model": "doubao-seed-2-1-pro-260915"},
+                    {"provider": "gemini", "model": "gemini-3.8-flash"},
+                ],
+            },
+        }
+    )
+    assert [model.capabilities for model in config.models["omni"]] == [["image", "audio"], ["image"], ["image", "audio"]]
 
 
 def test_model_names_are_qualified_only_within_a_category():
@@ -140,6 +154,8 @@ def test_api_root_completes_only_a_url_without_a_path(endpoint, base_url, root):
 def test_systemone_only_serves_decision_models(endpoint):
     with pytest.raises(ValueError, match="serves only decision models"):
         gateway({"image": [{"provider": "gateway", "endpoint": endpoint, "model": "test", "capabilities": []}]})
+    with pytest.raises(ValueError, match="serves only decision models"):
+        gateway({"omni": [{"provider": "gateway", "endpoint": endpoint, "model": "test", "capabilities": []}]})
 
 
 @pytest.mark.anyio

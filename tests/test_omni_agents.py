@@ -273,3 +273,19 @@ def test_file_path_reads_local_file_uris(tmp_path, monkeypatch):
     assert server_module._file_path("file:///home/me/my%20project") == "/home/me/my project"
     monkeypatch.setattr(server_module, "url2pathname", nturl2path.url2pathname)
     assert server_module._file_path("file:///C:/Users/me/my%20project") == r"C:\Users\me\my project"
+
+
+@pytest.mark.parametrize(("endpoint", "base_url", "root"), [
+    ("openai", None, None),
+    ("vllm/openai", None, "http://localhost:8000/v1"),
+    ("ark", None, "https://ark.cn-beijing.volces.com/api/v3"),
+    ("ark", "https://ark.cn-beijing.volces.com/api/plan/v3", "https://ark.cn-beijing.volces.com/api/plan/v3"),
+    ("gemini", None, "https://generativelanguage.googleapis.com/v1beta/openai"),
+    ("gemini", "https://gateway.example.com", "https://gateway.example.com/v1beta/openai"),
+    ("gemini", "https://gateway.example.com/gemini/openai/", "https://gateway.example.com/gemini/openai/"),
+    ("deepseek", None, "https://api.deepseek.com/v1"),
+    ("minimax", "https://gateway.example.com/minimax", "https://gateway.example.com/minimax/v1"),
+    ("minimax", "https://gateway.example.com/minimax/v1", "https://gateway.example.com/minimax/v1"),
+])
+def test_omni_chat_root_extends_the_endpoint_api_root(endpoint, base_url, root):
+    assert agents_module.chat_root(endpoint, base_url) == root

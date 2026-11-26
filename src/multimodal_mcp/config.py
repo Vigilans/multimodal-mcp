@@ -99,8 +99,6 @@ class Config(BaseModel):
                         f"models.{category}[{index}].endpoint: name one of provider {model.provider!r}'s endpoints: "
                         f"{', '.join(provider.endpoints)}"
                     )
-                if category == "omni" and model.endpoint not in {"openai", "vllm/openai"}:
-                    raise ValueError(f"models.omni[{index}].endpoint: omni models need an openai or vllm/openai endpoint")
                 if category == "decision" and model.endpoint not in {"openai", "gemini", "vllm/openai", "systemone", "vllm/systemone"}:
                     raise ValueError(f"models.decision[{index}].endpoint: decision models need an openai, gemini, vllm/openai, systemone or vllm/systemone endpoint")
                 if model.endpoint in {"systemone", "vllm/systemone"} and category != "decision":

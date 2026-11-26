@@ -30,6 +30,9 @@ def _entry(endpoint: str, model: str) -> dict:
 def model_dialect(endpoint: str, model: str, category: str) -> str:
     if category == "decision":
         return decision_dialect(endpoint, model)
+    # Omni models speak OpenAI chat completions on every endpoint.
+    if category == "omni" and endpoint != "vllm/openai":
+        endpoint = "openai"
     if endpoint == "openai" and _entry("vllm/openai", model):
         return "vllm/openai"
     return endpoint

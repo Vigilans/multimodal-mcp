@@ -80,8 +80,7 @@ ark = "https://gateway.example.com/ark/api/v3"
 minimax = "https://gateway.example.com/minimax"
 
 [providers.gemini]
-endpoint = "openai"           # Gemini's OpenAI-compatible API
-base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+endpoint = "gemini"
 env_key = "GEMINI_API_KEY"
 
 [[models.image]]              # models.<image|video|tts|asr|ocr|omni|decision>
@@ -112,10 +111,9 @@ provider = "gateway"
 endpoint = "minimax"
 model = "asr-1.0"
 
-[[models.omni]]               # omni models use openai or vllm/openai
+[[models.omni]]               # omni models use the endpoint's chat completions
 provider = "gemini"
 model = "gemini-3.8-flash"
-capabilities = ["image", "audio"]
 
 [defaults]                    # optional, per category
 image = "gpt-image-2.5-flare"
