@@ -64,6 +64,15 @@ image = [
   "Up to 10 input images.",  # https://www.volcengine.com/docs/82379/1541523 §image: Seedream 5.0 pro / Seedream 5.0 flash take up to 10
 ]
 
+[ark.models.doubao-seedream-5-5]
+aliases = ["doubao-seedream-5.5", "dola-seedream-5-5"]  # https://ark.volcengine.com/region:cn-beijing/docs/agent-plan-personal-visual-models.md: doubao-seedream-5.5; https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedream-5-5.md: dola-seedream-5-5-261028
+capabilities = ["generate", "edit", "reference"]  # https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-5.md; src/multimodal_mcp/endpoints/ark.py Ark.generate_image rejects mask
+image = [
+  "size: 1K, 1.5K or 2K (default) with the aspect ratio described in the prompt, or WIDTHxHEIGHT with 921,600-4,624,220 pixels and an aspect ratio within 1:16-16:1.",  # https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-5.md §size
+  "Up to 10 input images.",  # https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-5.md §输入图片限制: up to 10 reference images
+  "Output defaults to png with an AI watermark; options takes output_format (png or jpeg), watermark (false to disable) and background (auto by default, transparent with output_format png for RGBA, or opaque for multi-turn editing consistency).",  # https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-5.md §output_format, §background, §watermark, §多轮编辑一致性
+]
+
 [ark.models."doubao-seed-tts-2.0"]
 aliases = ["seed-tts-2.0"]  # https://www.volcengine.com/docs/82379/2516286#aa1f3c9e core configuration: doubao-seed-tts-2.0 uses X-Api-Resource-Id seed-tts-2.0
 capabilities = ["voice", "timestamps"]  # https://www.volcengine.com/docs/6561/1598757 §req_params.speaker, §req_params.audio_params.enable_subtitle; src/multimodal_mcp/endpoints/ark.py Ark.synthesize rejects reference_audio, and Ark has no voice design

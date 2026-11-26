@@ -80,11 +80,12 @@ class Endpoint:
             size=size, image=images and [data_uri(image)[0] for image in images]
         )
         result = check(await self.media.post("/images/generations", json=merge(body, options))).json()
-        outputs = [
-            (base64.b64decode(item["b64_json"]), item.get("output_format") or "jpeg")
-            for item in result.get("data", [])
-            if item.get("b64_json")
-        ]
+        outputs = []
+        for item in result.get("data", []):
+            if encoded := item.get("b64_json"):
+                data = base64.b64decode(encoded)
+                fmt = item.get("output_format") or ("png" if data.startswith(b"\x89PNG\r\n\x1a\n") else "jpeg")
+                outputs.append((data, fmt))
         if not outputs:
             raise RuntimeError(json.dumps(result, ensure_ascii=False))
         return outputs

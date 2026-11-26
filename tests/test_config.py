@@ -1,5 +1,6 @@
 """A model's endpoint defaults to its provider's, and capabilities, omni validation and connections follow it."""
 
+import base64
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -8,7 +9,7 @@ import httpx
 import pytest
 
 import multimodal_mcp.server as server_module
-from multimodal_mcp.catalog import api_notes
+from multimodal_mcp.catalog import api_notes, prompt_guides
 from multimodal_mcp.config import Config
 from multimodal_mcp.endpoints import api_root, connect, openai, systemone, vllm
 
@@ -212,3 +213,31 @@ async def test_gateway_audio_aliases_forward_hotwords_and_reference_audio(tmp_pa
         assert synthesize.await_args.kwargs["extra_body"] == {"ref_audio": "data:audio/wav;base64,YXVkaW8="}
     finally:
         await gateway.client.close()
+
+
+@pytest.mark.parametrize("model", ["doubao-seedream-5-5-261028", "doubao-seedream-5.5", "dola-seedream-5-5-261028"])
+def test_seedream_5_5_resolves_ark_capabilities_notes_and_prompt_guide(model):
+    config = gateway({"image": [{"provider": "gateway", "endpoint": "ark", "model": model}]})
+    assert config.models["image"][0].capabilities == ["generate", "edit", "reference"]
+    rules = " ".join(api_notes.scopes("ark", model, "image")[-1]["image"])
+    assert "background" in rules and "png" in rules
+    assert prompt_guides.family("image", model) == "seedream"
+
+
+@pytest.mark.anyio
+async def test_ark_image_infers_png_suffix_when_output_format_is_omitted(monkeypatch):
+    ark = connect("ark", "https://gateway.invalid", "fixture")
+    png = b"\x89PNG\r\n\x1a\nrest"
+    jpeg = b"\xff\xd8\xffrest"
+    response = httpx.Response(
+        200,
+        json={"data": [{"b64_json": base64.b64encode(png).decode()}, {"b64_json": base64.b64encode(jpeg).decode()}]},
+    )
+    monkeypatch.setattr(ark.media, "post", AsyncMock(return_value=response))
+    try:
+        outputs = await ark.generate_image(
+            "doubao-seedream-5-5-261028", "a sticker", images=None, mask=None, size=None, quality=None, options=None
+        )
+        assert outputs == [(png, "png"), (jpeg, "jpeg")]
+    finally:
+        await ark.media.aclose()

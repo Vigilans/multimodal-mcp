@@ -49,10 +49,10 @@ files = [
 
 [seedream]
 category = "image"
-models = ["doubao-seedream-*"]
+models = ["doubao-seedream-*", "dola-seedream-*"]
 notes = '''
 For every task, read "General guidelines" / "通用规则" in prompt-guide.md, then the section for the task: text to image, "Text-to-Image" / "文生图"; an edit, the opening of "Image-to-Image" / "图生图" and "Image editing" / "图像编辑"; generation from references, "Reference-based generation" / "参考图生图", adding "Multi-image input" / "多图输入" for several input images; a set of output images, "Multi-image output" / "多图输出".
-With Seedream 5.0 pro or flash, an edit can target a point or a box. For that, read in editing-guide.md "Key step: Convert the target area into normalized coordinates" / "关键操作：将目标区域转换为归一化坐标", "Scenarios" / "支持场景", "Prompt suggestions" / "Prompt 写法" and "Tips for specifying the subject" / "使用说明". The coordinates are integers 0-999, computed from pixel positions in the input image's width and height.
+With Seedream 5.0 pro, 5.0 flash or 5.5, an edit can target a point or a box. For that, read in editing-guide.md "Key step: Convert the target area into normalized coordinates" / "关键操作：将目标区域转换为归一化坐标", "Scenarios" / "支持场景", "Prompt suggestions" / "Prompt 写法" and "Tips for specifying the subject" / "使用说明". The coordinates are integers 0-999, computed from pixel positions in the input image's width and height.
 Image 1 / 图1 count the tool's images or references in list order. The en edition covers Seedream 4.0 to 4.5 and the zh edition 4.0 to 5.0; parameters and capabilities follow the current model's API notes.
 '''
 files = [
