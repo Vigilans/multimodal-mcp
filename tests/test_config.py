@@ -51,6 +51,10 @@ def test_omni_models_take_chat_completions_capabilities_on_any_endpoint():
                     {"provider": "ark", "model": "doubao-seed-2.1-lite"},
                     {"provider": "ark", "model": "doubao-seed-2-1-pro-260915"},
                     {"provider": "gemini", "model": "gemini-3.8-flash"},
+                    {"provider": "gemini", "model": "gemini-4-carbon"},
+                    {"provider": "gemini", "model": "gemini-4-neon"},
+                    {"provider": "gemini", "model": "gemini-4-hydrogen"},
+                    {"provider": "gemini", "model": "gemini-4-xenon"},
                 ],
                 "decision": [
                     {"provider": "ark", "model": "doubao-seed-2.1-lite"},
@@ -59,7 +63,18 @@ def test_omni_models_take_chat_completions_capabilities_on_any_endpoint():
             },
         }
     )
-    assert [model.capabilities for model in config.models["omni"]] == [["image", "audio"], ["image"], ["image", "audio"]]
+    assert [model.capabilities for model in config.models["omni"]] == [
+        ["image", "audio"],
+        ["image"],
+        ["image", "audio"],
+        ["image", "audio"],
+        ["image", "audio"],
+        ["image", "audio"],
+        ["image", "audio"],
+    ]
+    assert "flash" in config.models["omni"][2].description.lower()
+    assert "flash" in config.models["omni"][5].description.lower()
+    assert config.models["omni"][3].description == ""
     assert [model.capabilities for model in config.models["decision"]] == [["image", "audio", "video"]] * 2
 
 

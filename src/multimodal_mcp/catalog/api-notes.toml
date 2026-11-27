@@ -384,10 +384,12 @@ asr = [
 ]
 
 [openai.models."gemini-*-flash"]
+aliases = ["gemini-4-hydrogen*"]
+description = "Fast, lower-cost Gemini Flash-tier variant."  # https://aistudio.google.com/docs/models
 capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §Image understanding (image_url), §Audio understanding (input_audio)
 
-[openai.models."gemini-*-argon"]
-capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §Image understanding (image_url), §Audio understanding (input_audio)
+[openai.models."gemini-4-*"]
+capabilities = ["image", "audio"]  # https://aistudio.google.com/docs/openai §Image understanding (image_url), §Audio understanding (input_audio); https://aistudio.google.com/docs/models
 
 [openai.models."gpt-audio*"]
 aliases = ["gpt-4o-audio-preview", "gpt-4o-mini-audio-preview"]
