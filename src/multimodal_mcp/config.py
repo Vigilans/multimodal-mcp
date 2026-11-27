@@ -61,6 +61,7 @@ class Model(BaseModel):
     # Omitted: the provider's endpoint.
     endpoint: Endpoint | None = None
     model: str
+    # Omitted or empty: the model's default description in the API notes, when it has one.
     description: str = ""
     # Omitted: the model's capabilities in the API notes for its endpoint.
     capabilities: list[str] | None = None
@@ -103,8 +104,11 @@ class Config(BaseModel):
                     raise ValueError(f"models.decision[{index}].endpoint: decision models need an openai, gemini, ark, vllm/openai, systemone, vllm/systemone or ark/systemone endpoint")
                 if model.endpoint in {"systemone", "vllm/systemone", "ark/systemone"} and category != "decision":
                     raise ValueError(f"models.{category}[{index}].endpoint: {model.endpoint} serves only decision models")
+                entry = scopes(model.endpoint, model.model, category)[-1]
+                if not model.description:
+                    model.description = entry.get("description", "")
                 if model.capabilities is None:
-                    model.capabilities = scopes(model.endpoint, model.model, category)[-1].get("capabilities")
+                    model.capabilities = entry.get("capabilities")
                     if model.capabilities is None:
                         raise ValueError(
                             f"models.{category}[{index}]: the API notes give no {model.endpoint} capabilities for "

@@ -279,6 +279,30 @@ def test_seedream_5_5_resolves_ark_capabilities_notes_and_prompt_guide(model):
     assert prompt_guides.family("image", model) == "seedream"
 
 
+def test_default_description_fills_from_api_notes_and_respects_user_override():
+    config = gateway(
+        {
+            "image": [
+                {"provider": "gateway", "model": "gpt-image-2.5-sunburst"},
+                {"provider": "gateway", "model": "gpt-image-2.5-flare", "description": "Custom override"},
+                {"provider": "gateway", "endpoint": "ark", "model": "doubao-seedream-5.0-flash"},
+            ],
+            "video": [
+                {"provider": "gateway", "endpoint": "ark", "model": "doubao-seedance-2-5-flash"},
+                {"provider": "gateway", "endpoint": "ark", "model": "doubao-seedance-2-0-mini"},
+            ],
+            "asr": [{"provider": "gateway", "model": "whisper-1"}],
+        }
+    )
+    sunburst, flare, seedream_flash = config.models["image"]
+    assert "precision" in sunburst.description.lower()
+    assert flare.description == "Custom override"
+    assert "faster" in seedream_flash.description.lower()
+    assert "faster" in config.models["video"][0].description.lower()
+    assert "lower-cost" in config.models["video"][1].description.lower()
+    assert config.models["asr"][0].description == ""
+
+
 @pytest.mark.parametrize(
     ("model", "family", "expected"),
     [

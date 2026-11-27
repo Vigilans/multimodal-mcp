@@ -177,7 +177,8 @@ def build(config: Config) -> FastMCP:
         """List the configured models and category defaults, for choosing a model.
 
         Each model has its name to pass as model (the provider's model ID, or <provider>/<model ID> when several
-        providers serve the same model ID in a category), its category, the user's description and its capabilities.
+        providers serve the same model ID in a category), its category, its description (configured, else a default from
+        the API notes when available) and its capabilities.
         Capabilities name the calls a model can serve. image: generate, edit, reference (generate_image with
         references), mask; asr: text, segment and word (timestamp granularities), speaker, hotwords; ocr: text, layout
         (labeled blocks with positions); tts: voice (preset or registered voice IDs), reference (reference_audio),
