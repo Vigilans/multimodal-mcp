@@ -85,7 +85,7 @@ env_key = "GEMINI_API_KEY"
 
 [[models.image]]              # models.<image|video|tts|asr|ocr|omni|decision>
 provider = "openai"
-model = "gpt-image-2.5-flare"
+model = "gpt-image-2.6-flare"
 description = "Fast image generation and editing"
 capabilities = ["generate", "edit", "reference", "mask"]
 
@@ -116,10 +116,10 @@ provider = "gemini"
 model = "gemini-3.8-flash"
 
 [defaults]                    # optional, per category
-image = "gpt-image-2.5-flare"
+image = "gpt-image-2.6-flare"
 ```
 
-A model without `capabilities` takes the list from [api-notes.toml](src/multimodal_mcp/catalog/api-notes.toml) for its endpoint and model ID, and the config fails to load when the API notes have none; the server treats unlisted capabilities as unsupported. A model without `description` likewise takes any default description in [api-notes.toml](src/multimodal_mcp/catalog/api-notes.toml) for its model ID (used to distinguish variants within a family), while an explicit `description` always wins. Capabilities in the config must match what the endpoint implements for that model, since the server sends every call the listed capabilities allow. Tools, `list_models` and `defaults` name a model by its `model` value, or by `<provider>/<model>` when several entries in the same category share that value, such as `gateway/gpt-image-2.5-flare` beside `openai/gpt-image-2.5-flare`.
+A model without `capabilities` takes the list from [api-notes.toml](src/multimodal_mcp/catalog/api-notes.toml) for its endpoint and model ID, and the config fails to load when the API notes have none; the server treats unlisted capabilities as unsupported. A model without `description` likewise takes any default description in [api-notes.toml](src/multimodal_mcp/catalog/api-notes.toml) for its model ID (used to distinguish variants within a family), while an explicit `description` always wins. Capabilities in the config must match what the endpoint implements for that model, since the server sends every call the listed capabilities allow. Tools, `list_models` and `defaults` name a model by its `model` value, or by `<provider>/<model>` when several entries in the same category share that value, such as `gateway/gpt-image-2.6-flare` beside `openai/gpt-image-2.6-flare`.
 
 ### Capabilities
 

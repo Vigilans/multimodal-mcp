@@ -283,6 +283,8 @@ def test_default_description_fills_from_api_notes_and_respects_user_override():
     config = gateway(
         {
             "image": [
+                {"provider": "gateway", "model": "gpt-image-2.6-sunburst"},
+                {"provider": "gateway", "model": "gpt-image-2.6-flare"},
                 {"provider": "gateway", "model": "gpt-image-2.5-sunburst"},
                 {"provider": "gateway", "model": "gpt-image-2.5-flare", "description": "Custom override"},
                 {"provider": "gateway", "endpoint": "ark", "model": "doubao-seedream-5.0-flash"},
@@ -294,7 +296,11 @@ def test_default_description_fills_from_api_notes_and_respects_user_override():
             "asr": [{"provider": "gateway", "model": "whisper-1"}],
         }
     )
-    sunburst, flare, seedream_flash = config.models["image"]
+    sunburst26, flare26, sunburst, flare, seedream_flash = config.models["image"]
+    assert "gpt-image-2.6" in sunburst26.description.lower() and "svg" in sunburst26.description.lower()
+    assert "faster" in flare26.description.lower() and "gpt-image-2.6" in flare26.description.lower()
+    assert "complexity" in " ".join(api_notes.scopes("openai", "gpt-image-2.6-sunburst", "image")[-1]["image"])
+    assert prompt_guides.family("image", "gpt-image-2.6-flare") == "gpt-image"
     assert "precision" in sunburst.description.lower()
     assert flare.description == "Custom override"
     assert "faster" in seedream_flash.description.lower()
@@ -371,3 +377,18 @@ async def test_ark_image_infers_png_suffix_when_output_format_is_omitted(monkeyp
         assert outputs == [(png, "png"), (jpeg, "jpeg")]
     finally:
         await ark.media.aclose()
+
+
+@pytest.mark.anyio
+async def test_openai_image_falls_back_to_requested_output_format(monkeypatch):
+    endpoint = connect("openai", "https://gateway.invalid", "fixture")
+    svg = b"<svg/>"
+    response = SimpleNamespace(output_format=None, data=[SimpleNamespace(b64_json=base64.b64encode(svg).decode(), url=None)])
+    monkeypatch.setattr(endpoint.client.images, "generate", AsyncMock(return_value=response))
+    try:
+        outputs = await endpoint.generate_image(
+            "gpt-image-2.6-sunburst", "an icon", images=None, mask=None, size=None, quality=None, options={"output_format": "svg"}
+        )
+        assert outputs == [(svg, "svg")]
+    finally:
+        await endpoint.client.close()

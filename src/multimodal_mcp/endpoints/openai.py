@@ -49,8 +49,9 @@ class Endpoint:
             )
         else:
             result = await self.client.images.generate(**args)
+        suffix = result.output_format or (options or {}).get("output_format") or "png"
         return [
-            (base64.b64decode(item.b64_json) if item.b64_json else await download(item.url), result.output_format or "png")
+            (base64.b64decode(item.b64_json) if item.b64_json else await download(item.url), suffix)
             for item in result.data
         ]
 
