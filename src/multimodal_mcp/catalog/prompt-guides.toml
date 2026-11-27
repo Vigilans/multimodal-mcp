@@ -9,8 +9,6 @@
 #   include   optional list of families whose notes and files are appended in order; each family's files use its own cache directory
 # Each file:
 #   name      the local file name
-#   kind      pe (rules or templates written for an agent or prompt rewriter) or guide (explanations and examples
-#             written for people)
 #   url       one URL, or {en = ..., zh = ...} for a source published in both languages
 #   select    for an HTML page: the element holding the article, as tag#id or tag.class; saved as Markdown
 #   skill     url is an agent-skills index.json; the file is the SKILL.md of the archive with this name
@@ -29,9 +27,9 @@ To check a result, read "Check the result" in image-prompting.md. To fix a defec
 Image 1, Image 2 count the tool's images or references in list order. The files are written for gpt-image-2, and their writing rules hold for the other GPT Image models; size, transparency, quality and masks follow the API notes.
 '''
 files = [
-  { name = "prompting.md", kind = "pe", url = "https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/imagegen/references/prompting.md" },
-  { name = "sample-prompts.md", kind = "pe", url = "https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/imagegen/references/sample-prompts.md" },
-  { name = "image-prompting.md", kind = "guide", url = "https://developers.openai.com/api/docs/guides/image-prompting.md" },
+  { name = "prompting.md", url ="https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/imagegen/references/prompting.md" },
+  { name = "sample-prompts.md", url ="https://raw.githubusercontent.com/openai/codex/main/codex-rs/skills/src/assets/samples/imagegen/references/sample-prompts.md" },
+  { name = "image-prompting.md", url ="https://developers.openai.com/api/docs/guides/image-prompting.md" },
 ]
 
 [gemini-image]
@@ -43,8 +41,8 @@ Add by need: for an edit, "Editing with prompts"; for text in the image, "Render
 Thought Signatures are a feature of multi-turn API sessions. Each tool call is a separate request, so refine a result by passing it to edit_image.
 '''
 files = [
-  { name = "prompt-guide.md", kind = "guide", url = "https://deepmind.google/models/gemini-image/prompt-guide/", select = "main#page-content" },
-  { name = "best-practices.md", kind = "guide", url = "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/gemini-image-generation-best-practices?hl=en", select = "div.devsite-article-body" },
+  { name = "prompt-guide.md", url ="https://deepmind.google/models/gemini-image/prompt-guide/", select = "main#page-content" },
+  { name = "best-practices.md", url ="https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/capabilities/gemini-image-generation-best-practices?hl=en", select = "div.devsite-article-body" },
 ]
 
 [seedream]
@@ -56,8 +54,8 @@ With Seedream 5.0 pro, 5.0 flash or 5.5, an edit can target a point or a box. Fo
 Image 1 / 图1 count the tool's images or references in list order. The en edition covers Seedream 4.0 to 4.5 and the zh edition 4.0 to 5.0; parameters and capabilities follow the current model's API notes.
 '''
 files = [
-  { name = "prompt-guide.md", kind = "guide", url = { en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedream-4-0-5-0-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedream-4-0-5-0-prompt-guide.md" } },
-  { name = "editing-guide.md", kind = "guide", url = { en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedream-5-0-pro-editing-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-0-pro-editing-guide.md" } },
+  { name = "prompt-guide.md", url ={ en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedream-4-0-5-0-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedream-4-0-5-0-prompt-guide.md" } },
+  { name = "editing-guide.md", url ={ en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedream-5-0-pro-editing-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedream-5-0-pro-editing-guide.md" } },
 ]
 
 [qwen-image]
@@ -72,9 +70,9 @@ When the user gives only a ratio, read "Supported Aspect Ratios" in model-card.m
 The text the guides call rewritten_prompt is prompt. The ratio they would set in wh_ratio goes in size as WIDTHxHEIGHT; when ratio_follow would name an input image, size is that image's pixel size; a size the user gives stays as given. <image1>, <image2> count the input images in list order.
 '''
 files = [
-  { name = "pe-t2i.txt", kind = "pe", url = "https://huggingface.co/Qwen/Qwen-Image-2.1-PE-T2I/resolve/main/system_prompt.txt" },
-  { name = "pe-i2i.txt", kind = "pe", url = "https://huggingface.co/Qwen/Qwen-Image-2.1-PE-I2I/resolve/main/system_prompt.txt" },
-  { name = "model-card.md", kind = "guide", url = "https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/main/README.md" },
+  { name = "pe-t2i.txt", url ="https://huggingface.co/Qwen/Qwen-Image-2.1-PE-T2I/resolve/main/system_prompt.txt" },
+  { name = "pe-i2i.txt", url ="https://huggingface.co/Qwen/Qwen-Image-2.1-PE-I2I/resolve/main/system_prompt.txt" },
+  { name = "model-card.md", url ="https://huggingface.co/Qwen/Qwen-Image-2.1/resolve/main/README.md" },
 ]
 
 [minimax-image]
@@ -95,8 +93,8 @@ For whisper-1, read the opening paragraph of "Using the prompt parameter" and it
 whisper-prompting-guide.md covers whisper-1 only. When transcribing in chunks, pass the end of each chunk's transcript as the next chunk's prompt, as "Prompting" describes.
 '''
 files = [
-  { name = "speech-to-text.md", kind = "guide", url = "https://developers.openai.com/api/docs/guides/speech-to-text.md" },
-  { name = "whisper-prompting-guide.md", kind = "guide", url = "https://developers.openai.com/cookbook/examples/whisper_prompting_guide.md" },
+  { name = "speech-to-text.md", url ="https://developers.openai.com/api/docs/guides/speech-to-text.md" },
+  { name = "whisper-prompting-guide.md", url ="https://developers.openai.com/cookbook/examples/whisper_prompting_guide.md" },
 ]
 
 [gemini-asr]
@@ -107,7 +105,7 @@ For every task, read "Best practices" in transcribe.md. Add by call, reading eac
 The guide's custom_vocabulary is hotwords, language_codes is language, diarization_mode is speakers, and timestamp_granularities ["word"] is granularity "word"; the API notes give the combinations one call cannot take. When the user gives the correct spellings, make one timed call and correct the spellings locally from theirs. When the model must recognize the names, first run transcribe_audio with hotwords, then the timed call.
 '''
 files = [
-  { name = "transcribe.md", kind = "guide", url = "https://aistudio.google.com/docs/transcribe.md" },
+  { name = "transcribe.md", url ="https://aistudio.google.com/docs/transcribe.md" },
 ]
 
 [moss-transcribe]
@@ -118,7 +116,7 @@ For a timed transcript or speakers=true, write prompt from "Timestamped Diarizat
 The model's default instruction is the Chinese "Timestamped Diarization (Default)" recipe. Names and terms reach the model only through the word list in the "Hotword Hints" recipe; the API notes give the output format and hotwords support.
 '''
 files = [
-  { name = "prompts.md", kind = "pe", url = "https://raw.githubusercontent.com/OpenMOSS/MOSS-Transcribe-Diarize/main/examples/prompts.md" },
+  { name = "prompts.md", url ="https://raw.githubusercontent.com/OpenMOSS/MOSS-Transcribe-Diarize/main/examples/prompts.md" },
 ]
 
 # tts
@@ -133,9 +131,9 @@ To fix a result, read "Iterate deliberately" in prompting.md.
 The style direction is instructions, and the words to speak are input.
 '''
 files = [
-  { name = "prompting.md", kind = "pe", url = "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/prompting.md" },
-  { name = "voice-directions.md", kind = "pe", url = "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/voice-directions.md" },
-  { name = "sample-prompts.md", kind = "pe", url = "https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/sample-prompts.md" },
+  { name = "prompting.md", url ="https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/prompting.md" },
+  { name = "voice-directions.md", url ="https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/voice-directions.md" },
+  { name = "sample-prompts.md", url ="https://raw.githubusercontent.com/openai/skills/main/skills/.curated/speech/references/sample-prompts.md" },
 ]
 
 [gemini-tts]
@@ -147,8 +145,8 @@ For voice_design, read "Prompting best practices for Voice design" in voice-desi
 The guide's text is input, speech_metadata.style is instructions and voice_id is voice. Lasting traits of the voice go in the voice_design description, the speaking style of the passage in instructions, and pause, laugh and sigh tags in input beside the words they belong to, in the guide's syntax.
 '''
 files = [
-  { name = "prompting-guide.md", kind = "guide", url = "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/text-to-speech/prompting-guide", select = "div.devsite-article-body" },
-  { name = "voice-design.md", kind = "guide", url = "https://aistudio.google.com/docs/voice-design.md" },
+  { name = "prompting-guide.md", url ="https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/text-to-speech/prompting-guide", select = "div.devsite-article-body" },
+  { name = "voice-design.md", url ="https://aistudio.google.com/docs/voice-design.md" },
 ]
 
 [doubao-tts]
@@ -159,7 +157,7 @@ tts-2.0.md is published in Chinese only; find its sections by number. For a voic
 The examples' [# and ] are console markup: put only the text inside them in instructions.
 '''
 files = [
-  { name = "tts-2.0.md", kind = "guide", url = "https://docs.volcengine.com/docs/zh/doubao-voice/doubao-text-to-speech-20-capability-introduction.md" },
+  { name = "tts-2.0.md", url ="https://docs.volcengine.com/docs/zh/doubao-voice/doubao-text-to-speech-20-capability-introduction.md" },
 ]
 
 [minimax-speech]
@@ -170,7 +168,7 @@ In speech-t2a-http.md, under T2aV2Req, find the first text: property and read it
 Its line breaks, <#x#> pauses, inline pronunciation and the interjection tags of the models it names go directly in input.
 '''
 files = [
-  { name = "speech-t2a-http.md", kind = "guide", url = { en = "https://platform.minimax.io/docs/api-reference/speech-t2a-http.md", zh = "https://platform.minimaxi.com/docs/api-reference/speech-t2a-http.md" } },
+  { name = "speech-t2a-http.md", url ={ en = "https://platform.minimax.io/docs/api-reference/speech-t2a-http.md", zh = "https://platform.minimaxi.com/docs/api-reference/speech-t2a-http.md" } },
 ]
 
 [indextts2]
@@ -182,7 +180,7 @@ For readings of Chinese characters, read "Pronunciation Control" from "**IndexTT
 Emotion arguments go in options under extra_params, with the field names and values in the API notes; Pinyin goes in input.
 '''
 files = [
-  { name = "README.md", kind = "guide", url = "https://raw.githubusercontent.com/index-tts/index-tts/main/README.md" },
+  { name = "README.md", url ="https://raw.githubusercontent.com/index-tts/index-tts/main/README.md" },
 ]
 
 # video
@@ -198,8 +196,8 @@ Frame labels: <Picture 1> is first_frame, or last_frame when it is the only fram
 The shot count and timestamps fit seconds. MiniMax-H3-Max on the MiniMax API expands a prompt by default; when you write the full structure, turn expansion off with the option in the API notes.
 '''
 files = [
-  { name = "base-en.txt", kind = "pe", url = "https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/base-en.txt" },
-  { name = "ref-en.txt", kind = "pe", url = "https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/ref-en.txt" },
+  { name = "base-en.txt", url ="https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/base-en.txt" },
+  { name = "ref-en.txt", url ="https://raw.githubusercontent.com/MiniMax-AI/MiniMax-H3/main/skills/h3-prompt-writing/references/ref-en.txt" },
 ]
 
 [seedance-2-0]
@@ -213,8 +211,8 @@ To fix a result, read the problem matching the defect under "FAQ" / "常见问�
 @图片N, @视频N and @音频N in zh, and @Image N, @Video N and @Audio N in en, count reference_images, reference_videos and reference_audios in list order; frames go in their parameters without a label. Pass only the rewritten prompt text as prompt, and tell the user in your reply what the rewrite filled in or replaced.
 '''
 files = [
-  { name = "sd2-pe.md", kind = "pe", skill = "sd2-pe", url = { en = "https://arkdocs-en.tos-ap-southeast-1.volces.com/skills/.well-known/agent-skills/index.json", zh = "https://arkdocs.tos-cn-beijing.volces.com/skills/.well-known/agent-skills/index.json" } },
-  { name = "prompt-guide.md", kind = "guide", url = { en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedance-2-0-prompt-guide.md" } },
+  { name = "sd2-pe.md", skill ="sd2-pe", url = { en = "https://arkdocs-en.tos-ap-southeast-1.volces.com/skills/.well-known/agent-skills/index.json", zh = "https://arkdocs.tos-cn-beijing.volces.com/skills/.well-known/agent-skills/index.json" } },
+  { name = "prompt-guide.md", url ={ en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-0-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedance-2-0-prompt-guide.md" } },
 ]
 
 [seedance-2-5]
@@ -228,8 +226,8 @@ To fix a result, read the matching item under "FAQ" / "常见问题" in prompt-g
 @图片1, @视频1 and @音频1 in zh, and @Image1, @Video1 and @Audio1 in en, count reference_images, reference_videos and reference_audios in list order. Pass only the media the prompt uses, so 【未采用素材】 / 【Unused Assets】 has nothing to list and its line is omitted. Put the asset mapping and parameter notes in your reply to the user, and set duration, aspect ratio and resolution in the tool parameters.
 '''
 files = [
-  { name = "sd25-pe.md", kind = "pe", skill = "sd25-pe", url = { en = "https://arkdocs-en.tos-ap-southeast-1.volces.com/skills/.well-known/agent-skills/index.json", zh = "https://arkdocs.tos-cn-beijing.volces.com/skills/.well-known/agent-skills/index.json" } },
-  { name = "prompt-guide.md", kind = "guide", url = { en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-5-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedance-2-5-prompt-guide.md" } },
+  { name = "sd25-pe.md", skill ="sd25-pe", url = { en = "https://arkdocs-en.tos-ap-southeast-1.volces.com/skills/.well-known/agent-skills/index.json", zh = "https://arkdocs.tos-cn-beijing.volces.com/skills/.well-known/agent-skills/index.json" } },
+  { name = "prompt-guide.md", url ={ en = "https://ai.byteplus.com/ark/region:ap-southeast-1/docs/seedance-2-5-prompt-guide.md", zh = "https://ark.volcengine.com/region:cn-beijing/docs/seedance-2-5-prompt-guide.md" } },
 ]
 
 [gemini-omni]
@@ -242,9 +240,9 @@ To fix a result, read "Removing unwanted elements" in omni.md; where a term is m
 The prompt uses only the simple tags: <FIRST_FRAME>, <LAST_FRAME>, and <IMAGE_REF_N> for reference_images and <VIDEO_REF_N> for reference_videos, counting each list from 0. Timing and event times go in the prompt.
 '''
 files = [
-  { name = "prompt-guide.md", kind = "guide", url = "https://deepmind.google/models/gemini-omni/prompt-guide/", select = "main#page-content" },
-  { name = "video-gen-prompt-guide.md", kind = "guide", url = "https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/video-gen-prompt-guide", select = "div.devsite-article-body" },
-  { name = "omni.md", kind = "guide", url = "https://aistudio.google.com/docs/omni.md" },
+  { name = "prompt-guide.md", url ="https://deepmind.google/models/gemini-omni/prompt-guide/", select = "main#page-content" },
+  { name = "video-gen-prompt-guide.md", url ="https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/video/video-gen-prompt-guide", select = "div.devsite-article-body" },
+  { name = "omni.md", url ="https://aistudio.google.com/docs/omni.md" },
 ]
 
 # decision
@@ -258,7 +256,7 @@ Read "Choose a question type" and the opening of "Interpret the answers" in deci
 Use each question's name as its questions map key. Map predicate to noul, choice values and descriptions to criteria pairs, and score levels to criteria in order. Check answers[key].type for refusal before reading answers[key].noul or another result.
 '''
 files = [
-  { name = "decisions.md", kind = "guide", url = "https://developers.openai.com/api/docs/guides/decisions.md" },
+  { name = "decisions.md", url ="https://developers.openai.com/api/docs/guides/decisions.md" },
 ]
 
 [gemini-decisions]
@@ -270,7 +268,7 @@ In decisions-api.md, read "Best practices" and the subsection of "Question types
 For noul, pass true_description and false_description as criteria.true and criteria.false. Choice criteria map option keys to descriptions. Score criteria list level descriptions in order, and answers[key].legend maps level indices to those descriptions.
 '''
 files = [
-  { name = "decisions-api.md", kind = "guide", url = "https://aistudio.google.com/docs/decisions-api.md" },
+  { name = "decisions-api.md", url ="https://aistudio.google.com/docs/decisions-api.md" },
 ]
 
 [ark-decisions]
@@ -282,7 +280,7 @@ decision-model.md is published in Chinese only. Read "工作方式" and the subs
 Put shared facts and files in state or files and keep rules in questions; for an open-world choice, either include a fallback option as decision-model.md suggests or pair the choice with a companion noul gate from companion-noul.md.
 '''
 files = [
-  { name = "decision-model.md", kind = "guide", url = "https://ark.volcengine.com/region:cn-beijing/docs/decision-model.md" },
+  { name = "decision-model.md", url ="https://ark.volcengine.com/region:cn-beijing/docs/decision-model.md" },
 ]
 
 [system-one]
@@ -294,9 +292,9 @@ For speculative follow-ups, read "Compose requests" in SKILL.md. When a choice m
 For citations, read "Find each quote in the source" and "Verify whether the source supports the claim" in citation-check.md. For decision thresholds, read "Probabilities and thresholds" in SKILL.md and "When to act on confidence" in confidence.md. Check probabilities for competing peaks before using a middle score.
 '''
 files = [
-  { name = "SKILL.md", kind = "pe", url = "https://raw.githubusercontent.com/typesafe-ai/skills/main/skills/typesafe-ai/SKILL.md" },
-  { name = "reranking.md", kind = "guide", url = "https://docs.typesafe.ai/cookbooks/rerank_typesafe.md" },
-  { name = "companion-noul.md", kind = "guide", url = "https://docs.typesafe.ai/patterns/companion-noul.md" },
-  { name = "citation-check.md", kind = "guide", url = "https://docs.typesafe.ai/cookbooks/citation_check.md" },
-  { name = "confidence.md", kind = "guide", url = "https://docs.typesafe.ai/confidence.md" },
+  { name = "SKILL.md", url ="https://raw.githubusercontent.com/typesafe-ai/skills/main/skills/typesafe-ai/SKILL.md" },
+  { name = "reranking.md", url ="https://docs.typesafe.ai/cookbooks/rerank_typesafe.md" },
+  { name = "companion-noul.md", url ="https://docs.typesafe.ai/patterns/companion-noul.md" },
+  { name = "citation-check.md", url ="https://docs.typesafe.ai/cookbooks/citation_check.md" },
+  { name = "confidence.md", url ="https://docs.typesafe.ai/confidence.md" },
 ]

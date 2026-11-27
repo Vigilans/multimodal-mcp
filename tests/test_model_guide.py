@@ -136,7 +136,7 @@ async def test_a_notes_only_family_gives_notes_without_references(guide, downloa
 @pytest.mark.anyio
 async def test_included_family_appends_notes_and_reuses_its_cache_directory(guide, downloads, monkeypatch, tmp_path):
     shared = {"category": "image", "models": [], "notes": "Read shared.md.\n",
-              "files": [{"name": "shared.md", "kind": "guide", "url": "https://example.invalid/shared.md"}]}
+              "files": [{"name": "shared.md", "url": "https://example.invalid/shared.md"}]}
     monkeypatch.setitem(guides_module.PROMPT_GUIDES, "shared-image", shared)
     monkeypatch.setitem(guides_module.PROMPT_GUIDES, "minimax-image",
                         guides_module.PROMPT_GUIDES["minimax-image"] | {"include": ["shared-image"]})
@@ -148,8 +148,8 @@ async def test_included_family_appends_notes_and_reuses_its_cache_directory(guid
     shared_path = tmp_path / "cache" / "references" / "shared-image" / "shared.md"
 
     assert first["family"] == "minimax-image" and first["notes"].endswith("\nRead shared.md.\n")
-    assert first["references"] == [{"path": str(shared_path), "kind": "guide", "status": "downloaded"}]
-    assert second["references"][-1] == {"path": str(shared_path), "kind": "guide", "status": "present"}
+    assert first["references"] == [{"path": str(shared_path), "status": "downloaded"}]
+    assert second["references"][-1] == {"path": str(shared_path), "status": "present"}
     assert [name for name, _ in downloads["calls"]].count("shared.md") == 1
 
 

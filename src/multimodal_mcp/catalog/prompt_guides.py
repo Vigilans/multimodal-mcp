@@ -253,7 +253,7 @@ async def download(http: httpx.AsyncClient, spec: dict, lang: str) -> bytes:
 
 
 async def fetch(files: list[dict], directory: Path, lang: str, update: bool) -> list[dict]:
-    """Each file's path, kind and status: present, downloaded or missing, with the error when a download failed.
+    """Each file's path and status: present, downloaded or missing, with the error when a download failed.
 
     A file is downloaded when it is missing, or every time with update; a failed download keeps the existing file.
     """
@@ -263,7 +263,7 @@ async def fetch(files: list[dict], directory: Path, lang: str, update: bool) -> 
     ) as http:
         for spec in files:
             path = directory / spec["name"]
-            result = {"path": str(path), "kind": spec["kind"]}
+            result = {"path": str(path)}
             if path.exists() and not update:
                 result["status"] = "present"
             else:

@@ -93,7 +93,6 @@ class ListModelsResult(TypedDict):
 
 class PromptGuideReference(TypedDict):
     path: str
-    kind: Literal["pe", "guide"]
     status: Literal["present", "downloaded", "missing"]
     error: NotRequired[str]
 
