@@ -394,6 +394,40 @@ async def test_ark_image_infers_png_suffix_when_output_format_is_omitted(monkeyp
         await ark.media.aclose()
 
 
+@pytest.mark.parametrize(
+    ("endpoint", "model", "expected"),
+    [
+        ("openai", "qwen3.8-27b", ["image"]),
+        ("openai", "qwen3.8-27b-8bit", ["image"]),
+        ("openai", "nerkyor/Qwen3.8-27B-Coder390-EfficientThink-Opus5.5-GPT6Astra-Grok4.7-DSV4Pro-K3-SFT-RLOO-MTP-DFlash2", ["image"]),
+        ("openai", "Qwen/Qwen3.6-35B-A3B-FP8", ["image"]),
+        ("openai", "Qwen/Qwen3.5-27B-GPTQ-Int4", ["image"]),
+        ("openai", "google/gemma-4-26B-A4B-it-FP8", ["image"]),
+        ("openai", "Qwen/Qwen3.8-2.4T-A95B-FP8", []),
+        ("systemone", "qwen3.8-27b-8bit", ["image"]),
+        ("systemone", "Qwen/Qwen3.8-2.4T-A95B", []),
+        ("systemone", "LiquidAI/d1-3B-FP8", ["image"]),
+        ("systemone", "Cloudflare/clef-omni-AWQ", ["image", "audio", "video"]),
+        ("systemone", "Cloudflare/clef-flash-8bit", ["image", "video"]),
+    ],
+)
+def test_vllm_entries_match_quantized_and_finetuned_derivatives(endpoint, model, expected):
+    config = Config.model_validate(
+        {
+            "providers": {"gateway": {"endpoint": endpoint, "api_key": "fixture", "base_url": "http://127.0.0.1:9"}},
+            "models": {"decision": [{"provider": "gateway", "model": model}]},
+        }
+    )
+    assert config.models["decision"][0].capabilities == expected
+
+
+def test_vllm_prefix_match_respects_boundaries_and_does_not_apply_to_cloud_endpoints():
+    assert api_notes.scopes("openai", "IndexTeam/IndexTTS-2.5-FP8", "tts")[-1]["description"].startswith("IndexTTS-2.5")
+    assert api_notes.scopes("openai", "IndexTeam/IndexTTS-2-FP8", "tts")[-1]["description"].startswith("IndexTTS-2 ")
+    assert api_notes.scopes("openai", "Qwen/Qwen-Image-2.1-FP8", "image")[-1]["capabilities"] == ["generate", "edit", "reference"]
+    assert api_notes.scopes("ark", "doubao-seedance-2-5-unknown", "video")[-1] == {}
+
+
 @pytest.mark.anyio
 async def test_openai_image_falls_back_to_requested_output_format(monkeypatch):
     endpoint = connect("openai", "https://gateway.invalid", "fixture")

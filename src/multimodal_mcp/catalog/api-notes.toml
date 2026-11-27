@@ -9,8 +9,9 @@
 # official names. capabilities lists what the model can do on the endpoint, which a configured model uses unless it
 # lists its own. description is an optional default for list_models when the config omits one, differentiating
 # variants within the same model family without cross-vendor rankings or marketing claims.
-# A configured model takes the first entry whose <name> or an alias matches it as a glob, ignoring case and anything
-# up to the last "/", with or without a trailing date version (-YYMMDD or -YYYY-MM-DD).
+# A configured model matches an entry's <name> or alias ignoring case, anything up to the last "/", and a trailing date
+# version (-YYMMDD or -YYYY-MM-DD): exact names first, then longest -/_ boundary prefix on vllm/* (so quantized and
+# fine-tuned derivatives inherit their base checkpoint's entry), then globs.
 # Shared OpenAI gateways use vLLM media notes for models listed under vllm/openai. Omni models use vllm/openai when
 # listed there and openai otherwise. Decision notes follow the model's decision dialect. Each <vendor>/<protocol>
 # table inherits the protocol's tool notes.
@@ -490,6 +491,16 @@ capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/doc
 ["vllm/openai".models."vllm-sr/d3*"]
 capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0, §Images through the Decisions endpoint
 
+["vllm/openai".models."Qwen/Qwen3.8-2.4T-A95B"]
+capabilities = []  # https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B: text-generation only
+
+["vllm/openai".models."Qwen/Qwen3.5-*"]
+aliases = ["Qwen/Qwen3.6-*", "Qwen/Qwen3.8-*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Supported models, §Images through the Decisions endpoint; https://huggingface.co/Qwen/Qwen3.8-27B
+
+["vllm/openai".models."google/gemma-4-*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Supported models, §Images through the Decisions endpoint; https://huggingface.co/docs/transformers/model_doc/gemma4
+
 [systemone]
 decision = [
   "questions is keyed by answer ID. Give choice criteria as option names mapped to descriptions and score criteria as level descriptions in order, starting at level 0.",  # https://docs.typesafe.ai/api/system-one.md §OpenAPI; https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Request fields
@@ -532,6 +543,16 @@ capabilities = ["image", "video"]  # https://github.com/Vigilans/vllm/blob/f1a80
 decision = [
   "Video is sampled at 2 fps, up to 32 frames. Each question gets a separate read. Media are shared across questions in the request.",  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Decision 3.0
 ]
+
+["vllm/systemone".models."Qwen/Qwen3.8-2.4T-A95B"]
+capabilities = []  # https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B: text-generation only
+
+["vllm/systemone".models."Qwen/Qwen3.5-*"]
+aliases = ["Qwen/Qwen3.6-*", "Qwen/Qwen3.8-*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Supported models; https://huggingface.co/Qwen/Qwen3.8-27B
+
+["vllm/systemone".models."google/gemma-4-*"]
+capabilities = ["image"]  # https://github.com/Vigilans/vllm/blob/f1a8072744/docs/models/structured_decisions_models.md §Supported models; https://huggingface.co/docs/transformers/model_doc/gemma4
 
 ["ark/systemone"]
 decision = [

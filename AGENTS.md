@@ -6,6 +6,8 @@ Model each native vendor API as `<vendor>` (`endpoints/<vendor>.py` `Endpoint`) 
 
 When changing an adapter, update the affected API notes and capability data together. Give each note and capability list a source comment linking the relevant adapter, pinned upstream source or vendor document.
 
+In `api-notes.toml`, prefer one family glob entry when a model line shares capabilities and interface rules across sizes, post-training checkpoints or naming tiers (for example `gemini-4-*`, or `Qwen/Qwen3.5-*` with `Qwen3.6-*` and `Qwen3.8-*` aliases); add a specific entry when a variant differs in capabilities, parameter limits or needs a same-family selection `description`. Model lookup matches exact names first, then the longest `-`/`_` boundary prefix on `vllm/*` (covering quantized and fine-tuned derivatives without listing suffixes), then globs in file order.
+
 Download vendor references into the runtime cache. Keep downloaded files out of version control and package archives. For each new reference, add positive task-specific section pointers using actual titles or text anchors.
 
 Development checks: `uv sync --locked`; `uvx ruff check src/multimodal_mcp tests`; `uv run pytest`; `uv build`. Changes to omni agent shell or path handling also require `uv run pytest tests/test_workspace.py` on Windows, where the Git Bash tests run.

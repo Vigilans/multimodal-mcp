@@ -9,22 +9,38 @@ from . import decision_dialect, matching_names, notes_name
 API_NOTES = tomllib.loads((Path(__file__).parent / "api-notes.toml").read_text(encoding="utf-8"))
 
 
+def _is_glob(pattern: str) -> bool:
+    return any(ch in pattern for ch in "*?[")
+
+
 def _entry(endpoint: str, model: str) -> dict:
-    """The model's entry under the endpoint, the first whose name or an alias matches it as a glob; empty when it has
-    none."""
+    """The model's entry under the endpoint: exact name first, then longest -/_ boundary prefix on vllm/*, then globs;
+    empty when it has none."""
     matching = matching_names(model)
-    return next(
-        (
-            entry
-            for key, entry in API_NOTES.get(endpoint, {}).get("models", {}).items()
-            if any(
-                fnmatch.fnmatchcase(name, notes_name(glob))
-                for name in matching
-                for glob in (key, *entry.get("aliases", []))
-            )
-        ),
-        {},
-    )
+    entries = [
+        (entry, [notes_name(pattern) for pattern in (key, *entry.get("aliases", []))])
+        for key, entry in API_NOTES.get(endpoint, {}).get("models", {}).items()
+    ]
+    for entry, patterns in entries:
+        if any(not _is_glob(p) and name == p for name in matching for p in patterns):
+            return entry
+    if endpoint.startswith("vllm/"):
+        best = max(
+            (
+                (len(p), entry)
+                for entry, patterns in entries
+                for p in patterns
+                if not _is_glob(p) and any(name.startswith((f"{p}-", f"{p}_")) for name in matching)
+            ),
+            key=lambda item: item[0],
+            default=None,
+        )
+        if best is not None:
+            return best[1]
+    for entry, patterns in entries:
+        if any(_is_glob(p) and fnmatch.fnmatchcase(name, p) for name in matching for p in patterns):
+            return entry
+    return {}
 
 
 def model_dialect(endpoint: str, model: str, category: str) -> str:
