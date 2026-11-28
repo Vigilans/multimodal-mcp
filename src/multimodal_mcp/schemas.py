@@ -111,12 +111,14 @@ class ModelGuideResult(ModelInfo):
 class ImageResult(TypedDict):
     model: str
     paths: list[str]
+    elapsed_ms: int
 
 
 class TranscriptResult(TypedDict):
     model: str
     text: str
     path: str
+    elapsed_ms: int
 
 
 class TimestampedTranscriptResult(TypedDict):
@@ -126,6 +128,7 @@ class TimestampedTranscriptResult(TypedDict):
     raw_path: str
     segments: int
     words: int
+    elapsed_ms: int
 
 
 class OcrTextResult(TypedDict):
@@ -134,6 +137,7 @@ class OcrTextResult(TypedDict):
     raw_path: str
     pages: int
     incomplete_pages: list[int]
+    elapsed_ms: int
 
 
 class OcrLayoutResult(OcrTextResult):
@@ -143,6 +147,7 @@ class OcrLayoutResult(OcrTextResult):
 class SpeechResult(TypedDict):
     model: str
     path: str
+    elapsed_ms: int
     timestamps_path: NotRequired[str]
 
 
@@ -150,6 +155,7 @@ class VoiceDesignResult(TypedDict):
     model: str
     voice_id: str
     preview_path: str
+    elapsed_ms: int
 
 
 @with_config(ConfigDict(extra="allow"))
@@ -196,6 +202,7 @@ class OmniMessage(TypedDict):
 
 
 class OmniAgentState(OmniAgentBrief):
+    elapsed_ms: int
     tool_calls_total: int
     offset: int
     next_offset: int | None
@@ -249,6 +256,7 @@ Answer = Annotated[NoulAnswer | ChoiceAnswer | ScoreAnswer | RefusalAnswer, Fiel
 class DecisionResult(TypedDict):
     model: str
     answers: dict[str, Answer]
+    elapsed_ms: int
     usage: NotRequired[dict[str, Any] | None]
 
 
@@ -258,3 +266,4 @@ class RecordError(TypedDict):
 
 class BatchDecisionResult(TypedDict):
     results: list[DecisionResult | RecordError]
+    elapsed_ms: int

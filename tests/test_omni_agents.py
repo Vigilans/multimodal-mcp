@@ -22,8 +22,12 @@ async def test_start_returns_a_receipt_while_the_run_goes_on(omni):
     assert started["status"] == "running" and started["model"] == "fixture-omni"
     state = await omni.get(started["agent_id"])
     assert state["status"] == "running" and state["run_id"] == started["run_id"]
+    assert isinstance(state["elapsed_ms"], int) and state["elapsed_ms"] >= 0
     done = await omni.finish(started["agent_id"])
     assert done["status"] == "completed" and done["output"] == "Answer: echo"
+    assert isinstance(done["elapsed_ms"], int) and done["elapsed_ms"] >= state["elapsed_ms"]
+    await asyncio.sleep(0.02)
+    assert (await omni.get(started["agent_id"]))["elapsed_ms"] == done["elapsed_ms"]
 
 
 async def test_continue_before_the_run_binds_joins_it(omni):

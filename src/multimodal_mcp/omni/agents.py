@@ -7,6 +7,7 @@ whose run ID is the run_id.
 import asyncio
 import os
 import re
+import time
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -93,6 +94,12 @@ class Run(AbstractCapability[Any]):
         self.delivered: set[str] = set()
         self.results: dict[str, ToolReturnPart | RetryPromptPart] = {}
         self.wake = wake
+        self.started = time.perf_counter()
+        self.finished: float | None = None
+
+    @property
+    def elapsed_ms(self) -> int:
+        return round(((self.finished if self.finished is not None else time.perf_counter()) - self.started) * 1000)
 
     async def wrap_run(self, ctx: RunContext[Any], *, handler: Any) -> Any:
         self.ctx, self.bound = ctx, True
@@ -206,19 +213,22 @@ class OmniAgents:
 
     async def _run(self, session: Session, run: Run, record: DelegationTask) -> str:
         run.record = record
-        path = await self._ffmpeg()
-        if session.model not in self.agents:
-            self.agents[session.model] = self._agent(session.model, path)
-        workspace = LocalWorkspace(session.cwd) if os.name == "posix" else GitBashWorkspace(session.cwd)
-        result = await self.agents[session.model].run(
-            record.prompt,
-            message_history=repair_messages(self.owner.history(record.id)) or None,
-            conversation_id=record.id,
-            run_id=record.run_id,
-            capabilities=[workspace, run],
-            usage_limits=LIMITS,
-        )
-        return result.output
+        try:
+            path = await self._ffmpeg()
+            if session.model not in self.agents:
+                self.agents[session.model] = self._agent(session.model, path)
+            workspace = LocalWorkspace(session.cwd) if os.name == "posix" else GitBashWorkspace(session.cwd)
+            result = await self.agents[session.model].run(
+                record.prompt,
+                message_history=repair_messages(self.owner.history(record.id)) or None,
+                conversation_id=record.id,
+                run_id=record.run_id,
+                capabilities=[workspace, run],
+                usage_limits=LIMITS,
+            )
+            return result.output
+        finally:
+            run.finished = time.perf_counter()
 
     async def _launch(self, agent_id: str, session: Session, prompt: str, *, resume: bool) -> None:
         run = Run(self.wake)
@@ -336,6 +346,7 @@ class OmniAgents:
         end = max(len(calls) - offset, 0)
         start = max(end - PAGE, 0)
         result = self._brief(agent_id) | {
+            "elapsed_ms": current.elapsed_ms,
             "tool_calls_total": len(calls),
             "offset": offset,
             "next_offset": offset + PAGE if start > 0 else None,

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import time
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -77,6 +78,10 @@ def _working_dir(cwd: str | None, meta: dict[str, Any] | None) -> str:
         if path and Path(path).is_absolute() and os.path.isdir(path):
             return path
     return os.getcwd()
+
+
+def _elapsed_ms(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 def build(config: Config) -> FastMCP:
@@ -262,13 +267,13 @@ def build(config: Config) -> FastMCP:
                 result["prompt_guide"]["references"] = references
         return result
 
-    def save_images(outputs: list[tuple[bytes, str]], name: str, output_path: str | None) -> schemas.ImageResult:
+    def save_images(outputs: list[tuple[bytes, str]], name: str, output_path: str | None) -> list[str]:
         paths = []
         for index, (data, suffix) in enumerate(outputs):
             path = _output("image", name, suffix, output_path, index)
             path.write_bytes(data)
             paths.append(str(path))
-        return {"model": name, "paths": paths}
+        return paths
 
     if names := offering("image", "generate"):
         ImageModel = model_param("image", names)
@@ -292,14 +297,16 @@ def build(config: Config) -> FastMCP:
             """Generate new images from a prompt and save them to files.
 
             Use for any new image, including one that follows the subject or style of images passed as references; use
-            edit_image to change an existing image while keeping its other parts. Returns the model name and the
-            absolute paths of the saved images.
+            edit_image to change an existing image while keeping its other parts. Returns the model name, the
+            absolute paths of the saved images and elapsed_ms.
             """
             endpoint, model_id, name = choose("image", model, {"generate"} | ({"reference"} if references else set()))
+            started = time.perf_counter()
             outputs = await endpoint.generate_image(
                 model_id, prompt, images=references, mask=None, size=size, quality=quality, options=options
             )
-            return save_images(outputs, name, output_path)
+            elapsed_ms = _elapsed_ms(started)
+            return {"model": name, "paths": save_images(outputs, name, output_path), "elapsed_ms": elapsed_ms}
 
     if names := offering("image", "edit"):
         EditModel = model_param("image", names)
@@ -326,14 +333,16 @@ def build(config: Config) -> FastMCP:
             """Edit an existing image according to a prompt and save the results to files.
 
             Use when an image should change while its other parts stay as they are; to make a new image that only
-            borrows a subject or style, use generate_image with references. Returns the model name and the absolute
-            paths of the saved images.
+            borrows a subject or style, use generate_image with references. Returns the model name, the absolute
+            paths of the saved images and elapsed_ms.
             """
             endpoint, model_id, name = choose("image", model, {"edit"} | ({"mask"} if mask else set()))
+            started = time.perf_counter()
             outputs = await endpoint.generate_image(
                 model_id, prompt, images=images, mask=mask, size=size, quality=quality, options=options
             )
-            return save_images(outputs, name, output_path)
+            elapsed_ms = _elapsed_ms(started)
+            return {"model": name, "paths": save_images(outputs, name, output_path), "elapsed_ms": elapsed_ms}
 
     if names := offering("asr", "text"):
         AsrModel = model_param("asr", names)
@@ -351,9 +360,11 @@ def build(config: Config) -> FastMCP:
             """Transcribe an audio file to text.
 
             Use when only the words matter; use transcribe_audio_with_timestamps for timings or speaker labels. Saves
-            the provider's response as a JSON file and returns the model name, the transcript text and the file's path.
+            the provider's response as a JSON file and returns the model name, the transcript text, the file's path
+            and elapsed_ms.
             """
             endpoint, model_id, name = choose("asr", model, {"text"} | ({"hotwords"} if hotwords else set()))
+            started = time.perf_counter()
             raw, result = await endpoint.transcribe(
                 model_id,
                 file,
@@ -364,9 +375,10 @@ def build(config: Config) -> FastMCP:
                 hotwords=hotwords,
                 options=options,
             )
+            elapsed_ms = _elapsed_ms(started)
             path = _output("asr", name, "json", output_path)
             path.write_text(raw, encoding="utf-8")
-            return {"model": name, "text": result["text"], "path": str(path)}
+            return {"model": name, "text": result["text"], "path": str(path), "elapsed_ms": elapsed_ms}
 
     if names := offering("asr", "segment", "word"):
         TimestampModel = model_param("asr", names)
@@ -391,10 +403,11 @@ def build(config: Config) -> FastMCP:
             Use for subtitles, alignment, cutting or speaker attribution; use transcribe_audio when only the text
             matters. Writes {text, duration?, segments: [{start, end, text, speaker?}], words: [{start, end, word,
             speaker?}]} to a JSON file, where either list may be empty, and the provider's response beside it; returns
-            the text, both paths and the segment and word counts. Read the JSON file for the timings.
+            the text, both paths, the segment and word counts and elapsed_ms. Read the JSON file for the timings.
             """
             needed = {granularity} | ({"speaker"} if speakers else set()) | ({"hotwords"} if hotwords else set())
             endpoint, model_id, name = choose("asr", model, needed)
+            started = time.perf_counter()
             raw, result = await endpoint.transcribe(
                 model_id,
                 file,
@@ -405,6 +418,7 @@ def build(config: Config) -> FastMCP:
                 hotwords=hotwords,
                 options=options,
             )
+            elapsed_ms = _elapsed_ms(started)
             path = _output("asr", name, "json", output_path)
             raw_path = path.with_name(f"{path.stem}.raw.json")
             path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
@@ -416,6 +430,7 @@ def build(config: Config) -> FastMCP:
                 "raw_path": str(raw_path),
                 "segments": len(result["segments"]),
                 "words": len(result["words"]),
+                "elapsed_ms": elapsed_ms,
             }
 
     if names := offering("ocr", "text"):
@@ -433,11 +448,13 @@ def build(config: Config) -> FastMCP:
             Use when only the text matters; use recognize_text_with_layout for each block's label and position. An
             image counts as a one-page document; the API notes list the formats each model reads. Writes the pages to a
             Markdown file, each page opened by <!-- page N --> with N from 1, and the provider's response beside it;
-            returns the model name, both paths, the page count and incomplete_pages, the pages whose text was cut
-            short. Read the Markdown file for the text.
+            returns the model name, both paths, the page count, incomplete_pages (the pages whose text was cut
+            short) and elapsed_ms. Read the Markdown file for the text.
             """
             endpoint, model_id, name = choose("ocr", model, {"text"})
+            started = time.perf_counter()
             raw, result = await endpoint.recognize(model_id, file, layout=False, options=options)
+            elapsed_ms = _elapsed_ms(started)
             path = _output("ocr", name, "md", output_path)
             raw_path = path.with_name(f"{path.stem}.raw.json")
             path.write_text(
@@ -451,6 +468,7 @@ def build(config: Config) -> FastMCP:
                 "raw_path": str(raw_path),
                 "pages": result["page_count"],
                 "incomplete_pages": [page["page"] for page in result["pages"] if not page["complete"]],
+                "elapsed_ms": elapsed_ms,
             }
 
     if names := offering("ocr", "layout"):
@@ -471,10 +489,12 @@ def build(config: Config) -> FastMCP:
             complete is false when the page's text was cut short; label is the provider's block type, with the known
             ones in the API notes; box is [x1, y1, x2, y2] from the page's top-left corner, scaled to 0-1000 of its
             width and height, so a pixel coordinate is value * width (or height) / 1000 at the size you render the
-            page. Returns the model name, both paths, the page and block counts and incomplete_pages.
+            page. Returns the model name, both paths, the page and block counts, incomplete_pages and elapsed_ms.
             """
             endpoint, model_id, name = choose("ocr", model, {"layout"})
+            started = time.perf_counter()
             raw, result = await endpoint.recognize(model_id, file, layout=True, options=options)
+            elapsed_ms = _elapsed_ms(started)
             path = _output("ocr", name, "json", output_path)
             raw_path = path.with_name(f"{path.stem}.raw.json")
             path.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
@@ -486,6 +506,7 @@ def build(config: Config) -> FastMCP:
                 "pages": result["page_count"],
                 "blocks": sum(len(page["blocks"]) for page in result["pages"]),
                 "incomplete_pages": [page["page"] for page in result["pages"] if not page["complete"]],
+                "elapsed_ms": elapsed_ms,
             }
 
     if names := offering("tts", "voice", "reference"):
@@ -515,13 +536,14 @@ def build(config: Config) -> FastMCP:
 
             The voice is either voice, a preset or registered voice ID such as one from voice_design, or
             reference_audio, a sample the model imitates for this request only. input is spoken verbatim, so it holds
-            only the words to say. Returns the model name and the audio path, plus timestamps_path, a JSON file of the
-            timings, when the model returns them.
+            only the words to say. Returns the model name, the audio path and elapsed_ms, plus timestamps_path, a JSON
+            file of the timings, when the model returns them.
             """
             if not voice and not reference_audio:
                 raise ValueError("give voice or reference_audio")
             requested = {"voice": voice, "reference": reference_audio, "timestamps": timestamps}
             endpoint, model_id, name = choose("tts", model, {key for key, value in requested.items() if value})
+            started = time.perf_counter()
             data, suffix, subtitles = await endpoint.synthesize(
                 model_id,
                 input,
@@ -533,9 +555,10 @@ def build(config: Config) -> FastMCP:
                 timestamps=timestamps,
                 options=options,
             )
+            elapsed_ms = _elapsed_ms(started)
             path = _output("tts", name, suffix, output_path)
             path.write_bytes(data)
-            result = {"model": name, "path": str(path)}
+            result: schemas.SpeechResult = {"model": name, "path": str(path), "elapsed_ms": elapsed_ms}
             if subtitles is not None:
                 timestamps_path = path.with_suffix(".json")
                 timestamps_path.write_text(json.dumps({"text": input} | subtitles, ensure_ascii=False), encoding="utf-8")
@@ -561,15 +584,17 @@ def build(config: Config) -> FastMCP:
             """Create a reusable voice from a description and save a preview clip.
 
             Use when no preset voice fits; afterwards pass the returned voice_id as voice to generate_speech, with a
-            model from the same provider. Returns the model name, the new voice ID and the preview's path.
+            model from the same provider. Returns the model name, the new voice ID, the preview's path and elapsed_ms.
             """
             endpoint, model_id, name = choose("tts", model, {"design"})
+            started = time.perf_counter()
             new_id, data, suffix = await endpoint.design_voice(
                 model_id, description, preview_text=preview_text, voice_id=voice_id
             )
+            elapsed_ms = _elapsed_ms(started)
             path = _output("tts", name, suffix, output_path)
             path.write_bytes(data)
-            return {"model": name, "voice_id": new_id, "preview_path": str(path)}
+            return {"model": name, "voice_id": new_id, "preview_path": str(path), "elapsed_ms": elapsed_ms}
 
     if names := list(models.get("video", {})):
         VideoModel = model_param("video", names)
@@ -720,9 +745,10 @@ def build(config: Config) -> FastMCP:
                 int, Field(ge=0, description="Offset into the tool calls, counted from the latest; pass next_offset for older ones.")
             ] = 0,
         ) -> schemas.OmniAgentState:
-            """Get an omni agent's status, its answer or error, and a page of the tool calls it made.
+            """Get an omni agent's status, current run elapsed_ms, its answer or error, and a page of the tool calls it made.
 
-            status is running, completed, failed or cancelled; output holds a completed run's answer, and error says
+            status is running, completed, failed or cancelled; elapsed_ms measures the current run from its start until
+            it settled (or now while running); output holds a completed run's answer, and error says
             why a run failed or was cancelled. tool_calls gives a page of up to 20 calls across the agent's runs, in
             the order they were made, each with its tool_call_id, run_id, tool, args, state (running, completed, failed
             or interrupted) and result, so shell commands show with their output. Offset 0 selects the latest page;
@@ -781,8 +807,9 @@ def build(config: Config) -> FastMCP:
                     files.append(await asyncio.to_thread(systemone.load_file, path))
             needed = {kind for _, kind, _, _ in files if kind != "text"}
             endpoint, model_id, name = choose("decision", model, needed)
+            started = time.perf_counter()
             result = await endpoint.decide(model_id, questions, record.state, files, prefix, options)
-            return result | {"model": name}
+            return result | {"model": name, "elapsed_ms": _elapsed_ms(started)}
 
         @mcp.tool(annotations=PROVIDER_API_ANNOTATIONS)
         async def decide(
@@ -794,9 +821,9 @@ def build(config: Config) -> FastMCP:
         ) -> schemas.DecisionResult:
             """Evaluate named questions over one subject supplied as state, files, or both.
 
-            Returns model, usage and answers keyed by question ID. A noul gives the probability of true, a choice gives
-            the selected option, and a score gives the expected level with its legend. A question may return a refusal.
-            Answers include probabilities and confidence when the provider returns them.
+            Returns model, elapsed_ms, usage and answers keyed by question ID. A noul gives the probability of true, a
+            choice gives the selected option, and a score gives the expected level with its legend. A question may
+            return a refusal. Answers include probabilities and confidence when the provider returns them.
             Use decide_batch to apply the same questions to multiple subjects.
             """
             return await evaluate(schemas.Record(state=state, files=files), questions, model, options, 0, {})
@@ -810,10 +837,12 @@ def build(config: Config) -> FastMCP:
         ) -> schemas.BatchDecisionResult:
             """Evaluate the same questions over a batch of independent records, one request per record.
 
-            Returns results in input order. Each entry is a decide result (model, answers and usage) or a record-level
-            error. If every record fails, the tool returns an error.
+            Returns results in input order and the batch's wall-clock elapsed_ms. Each entry is a decide result
+            (model, elapsed_ms for that provider request, answers and usage) or a record-level error. If every record
+            fails, the tool returns an error.
             """
             # Validate inside the batch so a malformed record has its own error alongside the successful results.
+            started = time.perf_counter()
             parsed = []
             for record in records:
                 try:
@@ -836,6 +865,9 @@ def build(config: Config) -> FastMCP:
             outcomes = await asyncio.gather(*(run(r) for r in parsed), return_exceptions=True)
             if all(isinstance(outcome, Exception) for outcome in outcomes):
                 raise ValueError("all decision records failed: " + "; ".join(f"[{i}] {e}" for i, e in enumerate(outcomes)))
-            return {"results": [{"error": str(r)} if isinstance(r, Exception) else r for r in outcomes]}
+            return {
+                "results": [{"error": str(r)} if isinstance(r, Exception) else r for r in outcomes],
+                "elapsed_ms": _elapsed_ms(started),
+            }
 
     return mcp

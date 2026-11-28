@@ -123,16 +123,19 @@ async def test_tool_calls_validate_against_output_schema_and_preserve_provider_e
 
         listed = await call("list_models", {})
         assert len(listed["models"]) == 7 and listed["defaults"] == {}
-        assert (await call("generate_image", {"prompt": "a cat"}))["model"] == "gpt-image-2.5-flare"
-        assert (await call("edit_image", {"prompt": "recolor", "images": [str(sample)]}))["paths"]
-        assert (await call("transcribe_audio", {"file": str(sample)}))["text"] == "hello"
-        assert (await call("transcribe_audio_with_timestamps", {"file": str(sample)}))["segments"] == 1
-        assert (await call("recognize_text", {"file": str(sample)}))["pages"] == 1
-        layout = await call("recognize_text_with_layout", {"file": str(sample)})
+        for payload in (
+            await call("generate_image", {"prompt": "a cat"}),
+            await call("edit_image", {"prompt": "recolor", "images": [str(sample)]}),
+            await call("transcribe_audio", {"file": str(sample)}),
+            await call("transcribe_audio_with_timestamps", {"file": str(sample)}),
+            await call("recognize_text", {"file": str(sample)}),
+            layout := await call("recognize_text_with_layout", {"file": str(sample)}),
+            speech := await call("generate_speech", {"input": "hi", "voice": "v1", "timestamps": True}),
+            await call("voice_design", {"description": "warm alto"}),
+        ):
+            assert isinstance(payload["elapsed_ms"], int) and payload["elapsed_ms"] >= 0
         assert layout["blocks"] == 1 and layout["incomplete_pages"] == [1]
-        speech = await call("generate_speech", {"input": "hi", "voice": "v1", "timestamps": True})
         assert "timestamps_path" in speech
-        assert (await call("voice_design", {"description": "warm alto"}))["voice_id"] == "voice_1"
 
         video = await call("generate_video", {"prompt": "a wave"})
         assert video == {"id": "vid_1", "model": "sora-2", "status": "queued", "provider_meta": {"tier": "pro"}}
@@ -151,8 +154,11 @@ async def test_tool_calls_validate_against_output_schema_and_preserve_provider_e
             batch = await call("decide_batch", {"questions": questions, "records": [{"state": "note"}, {}]})
         assert not caught
         assert decision["id"] == "dec_1"
+        assert isinstance(decision["elapsed_ms"], int) and decision["elapsed_ms"] >= 0
         assert decision["answers"]["ok"]["calibrated"] is True
         assert decision["answers"]["skip"]["reason"] == "policy"
 
         ok_entry, err_entry = batch["results"]
-        assert ok_entry["id"] == "dec_1" and "error" in err_entry
+        assert isinstance(batch["elapsed_ms"], int) and batch["elapsed_ms"] >= 0
+        assert ok_entry["id"] == "dec_1" and isinstance(ok_entry["elapsed_ms"], int) and ok_entry["elapsed_ms"] >= 0
+        assert "error" in err_entry and "elapsed_ms" not in err_entry

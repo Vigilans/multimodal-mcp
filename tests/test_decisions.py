@@ -99,7 +99,8 @@ async def test_opt_in_registration_including_a_text_only_model():
 async def test_text_only_file_and_capability_selection(judge, tmp_path):
     call, bodies, _ = judge
     for state in ["evidence", {"ticket": 1}, []]:
-        assert await call(state=state) == {
+        result = await call(state=state)
+        assert isinstance(result.pop("elapsed_ms"), int) and result == {
             "model": "text",
             "answers": {"eligible": {"type": "noul", "noul": 0.7}},
             "usage": {"input_tokens": 9},
@@ -108,7 +109,7 @@ async def test_text_only_file_and_capability_selection(judge, tmp_path):
     filenames = ["input.md", "app.py", "main.pl", "data.jsonl", "LICENSE"]
     for filename in filenames:
         text = tmp_path / filename
-        text.write_text("café\n", encoding="utf-8")
+        text.write_text("café\n", encoding="utf-8", newline="\n")
         await call(files=[str(text)])
         assert bodies[-1]["state"] == [{"file": str(text), "text": "café\n"}]
     image = tmp_path / "a.png"
@@ -172,10 +173,12 @@ async def test_batch_prefix_and_file_reuse(judge, tmp_path, monkeypatch, shared_
 async def test_batch_errors_are_local_and_concurrency_is_bounded(judge):
     call, bodies, peak = judge
     records = [{"state": f"ok{i}"} for i in range(9)] + [{"files": ["relative"]}, {"state": "blocked"}, {}, {"typo": 1}]
-    results = (await call("decide_batch", records=records))["results"]
-    assert all(r["answers"]["eligible"]["noul"] == 0.7 for r in results[:9])
+    batch = await call("decide_batch", records=records)
+    results = batch["results"]
+    assert isinstance(batch["elapsed_ms"], int) and batch["elapsed_ms"] >= 0
+    assert all(r["answers"]["eligible"]["noul"] == 0.7 and isinstance(r["elapsed_ms"], int) and r["elapsed_ms"] >= 0 for r in results[:9])
     assert all(
-        reason in r["error"]
+        reason in r["error"] and "elapsed_ms" not in r
         for r, reason in zip(results[9:], ["absolute", "rejected input", "give state or files", "typo"])
     )
     assert len(bodies) == 10 and 1 < peak() <= 4
