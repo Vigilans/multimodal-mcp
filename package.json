@@ -1,6 +1,6 @@
 {
   "name": "multimodal",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "description": "The multimodal MCP server and its companion skill for image and video generation, speech synthesis and recognition, text recognition, omni media analysis and structured decisions.",
   "author": {
     "name": "Vigilans",
